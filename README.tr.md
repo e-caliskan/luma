@@ -12,6 +12,18 @@ Luma ile tarayıcıda avize tasarlayabilir, parçaları 3D baskı için STL olar
 4. Tasarımı daha sonra düzenlemek için projeyi JSON olarak kaydedin. Baskı için gereken parçaları seçip STL dosyalarını tek tek veya ZIP arşivi halinde indirin.
 5. STL dosyalarını dilimleyicide milimetre birimiyle açın. Tüm parçaları basmadan önce yönlerini ve katman önizlemesini kontrol edin.
 
+## Gizli montaj geçmeleri
+
+**Bağlantı parçaları → Gizli montaj geçmeleri** yeni tasarımlarda açıktır. Daha önce kaydedilen projelerde eski düz uçları korumak için kapalıdır. Geçme ayarını değiştirdiğinizde birbirine oturan parçaları aynı ayarlarla yeniden dışa aktarın.
+
+1. **Geçme testini indir** ile kısa örnekleri alın. Halka örneğini iki kez basın. Uçları yukarıdan birbirine geçirin, çıtayı ortak yuvaya oturtun ve paneli kanalında deneyin. Sıkıysa **Geçme payı** değerini artırın. Gevşekse azaltın.
+2. Alt ve üst halkaları STL yönünde, yuvalar yukarı bakacak şekilde basın. Kırlangıç kuyruğu geçmeler düz tabandan başlar. Üst halkayı birleştirirken kolları da duy yuvasına yukarıdan geçirin.
+3. Bölünmüş çıtalarda 20 mm’lik pimi her iki parçaya 10’ar mm sokun. Çıtaları alt halkaya yerleştirin, panelleri kanallardan aşağı kaydırın. Üst halkayı ters çevirip çıtalara oturtun.
+
+Geçmeler montajı hizalar. Önce yapıştırmadan deneyin. Bağlantıların yük ve ısı dayanımı fiziksel olarak doğrulanmadı. Prototipi yalnızca bu geçmelere güvenerek asmayın.
+
+Geometri testleri için proje dizininde `node --test tests/joints.test.cjs` çalıştırın.
+
 ## Yerel kurulum
 
 Uygulama statik bir web sitesi olarak çalışır. Yazı tipleri ve kütüphaneler projeye dahildir. Derleme gerekmez. Git ve Python 3 kuruluysa aşağıdaki komutları çalıştırın.

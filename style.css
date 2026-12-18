@@ -570,6 +570,19 @@ select,
   color: #717580;
   line-height: 1.55;
 }
+.assembly-steps {
+  padding-left: 22px;
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.assembly-steps li {
+  padding: 0 0 10px 4px;
+}
+.assembly-steps li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
 #charmSummary {
   font-size: 13px;
   font-weight: 600;
@@ -615,6 +628,7 @@ h3 {
   font-size: 15px;
 }
 #studio {
+  container-type: inline-size;
   flex: 1;
   min-width: 0;
   isolation: isolate;
@@ -654,6 +668,9 @@ h3 {
 }
 #view:active {
   cursor: grabbing;
+}
+#view.move {
+  cursor: move;
 }
 #floor {
   height: 8%;
@@ -702,6 +719,41 @@ h3 {
 .views [aria-pressed='true'] svg {
   stroke-width: 2.1;
 }
+.projection {
+  left: calc(100% + 10px);
+  top: 0;
+  height: 100%;
+}
+#projection {
+  appearance: none;
+  cursor: pointer;
+  border: 0;
+  border-radius: inherit;
+  height: 100%;
+  padding: 0 32px 0 36px;
+  font-weight: 600;
+}
+#projection:hover {
+  background: #f8f8f9;
+}
+.projection svg {
+  position: absolute;
+  pointer-events: none;
+  left: 12px;
+  color: var(--accent);
+}
+.projection svg:last-child {
+  left: auto;
+  right: 10px;
+  color: var(--muted);
+}
+@container (max-width: 800px) {
+  .projection {
+    top: calc(100% + 8px);
+    left: 0;
+    max-height: 36px;
+  }
+}
 #light {
   top: var(--inset);
   right: var(--inset);
@@ -746,12 +798,72 @@ h3 {
   width: 44px;
   height: 44px;
 }
-#axis {
+#viewCube {
   position: absolute;
-  bottom: calc(var(--inset) - 8px);
+  bottom: var(--inset);
   left: calc(var(--inset) - 8px);
-  width: 78px;
-  height: 78px;
+  width: 124px;
+  display: grid;
+  justify-items: center;
+  user-select: none;
+  pointer-events: none;
+}
+#viewCube > svg {
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  filter: drop-shadow(0 4px 4px #2d3a4c20);
+}
+#viewCube polygon {
+  pointer-events: all;
+  cursor: pointer;
+  stroke: #9da6b3;
+  stroke-width: 0.85;
+  stroke-linejoin: round;
+  fill: #fbfcff;
+}
+#viewCube .edge {
+  fill: #e4e9f1;
+}
+#viewCube .corner {
+  fill: #c7d0dd;
+}
+#viewCube .aligned {
+  fill: var(--tint);
+}
+#viewCube polygon:hover {
+  fill: #ffbd9f;
+  stroke: var(--accent);
+}
+#viewCube text {
+  font-size: 10px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: #374252;
+  pointer-events: none;
+}
+.cube-menu {
+  pointer-events: auto;
+  position: relative;
+  margin-top: -4px;
+}
+#viewDirection {
+  appearance: none;
+  padding: 6px 25px 6px 11px;
+  font-size: 12px;
+  font-weight: 650;
+  border-radius: 10px;
+  border: 0;
+  box-shadow: 0 2px 9px #19202e12;
+  cursor: pointer;
+}
+.cube-menu svg {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
   pointer-events: none;
 }
 #single,
@@ -764,12 +876,144 @@ h3 {
 #measures {
   bottom: calc(var(--inset) + 64px);
 }
-#single:has(#getPart[hidden]) {
-  left: auto;
+#visibility {
   right: var(--inset);
   top: calc(var(--inset) + 57px);
-  bottom: auto;
-  transform: none;
+  max-height: calc(100% - 2 * var(--inset) - 120px);
+  width: 218px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+#visibility:has(> [hidden]) {
+  width: auto;
+  top: var(--inset);
+  right: calc(var(--inset) + 140px);
+}
+#visibility button {
+  min-height: 34px;
+  gap: 7px;
+  padding: 0 7px;
+  border-radius: 8px;
+}
+#visibility button:focus-visible {
+  outline-offset: -3px;
+}
+#visibility svg {
+  width: 16px;
+  height: 16px;
+}
+#visibility #visibilityToggle {
+  padding: 0 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: inherit;
+}
+#visibilityToggle svg:first-child {
+  color: var(--accent);
+}
+#visibilityToggle svg:last-child {
+  color: var(--muted);
+}
+#visibilityToggle[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+#visibilityToggle[aria-expanded='false'] {
+  height: 44px;
+}
+#visibleCount {
+  margin-left: auto;
+  border-radius: 7px;
+  background: var(--tint);
+  padding: 3px 7px;
+  color: #ba492a;
+  font-size: 11px;
+}
+#visibilityBody {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+#partGroups {
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+.visibility-row {
+  display: flex;
+  align-items: center;
+}
+.visibility-label {
+  flex: 1;
+  justify-content: flex-start;
+}
+.visibility-label svg {
+  color: #777e8c;
+}
+#partGroups .visibility-label[aria-expanded] svg:first-child {
+  width: 13px;
+  height: 13px;
+  margin-right: -3px;
+}
+.visibility-label[aria-expanded='true'] svg:first-child {
+  transform: rotate(90deg);
+}
+.visibility-label span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+.visibility-eye {
+  color: #484f5b;
+  width: 34px;
+}
+#visibility .visibility-eye:hover,
+#visibility [data-visibility='mixed'] .visibility-eye {
+  background: var(--tint);
+  color: #d55432;
+}
+[data-visibility='off'] button {
+  color: #8d919a;
+}
+#partGroups > .visibility-row .visibility-label:not([aria-expanded]) {
+  padding-left: 24px;
+}
+.visibility-members {
+  border-left: 1px solid var(--edge);
+  margin: 0 0 3px 13px;
+  padding-left: 6px;
+}
+#partGroups .visibility-members .visibility-label {
+  font-size: 12px;
+  font-weight: 500;
+  white-space: normal;
+  text-align: left;
+}
+#visibility .visibility-label svg:last-child {
+  width: 14px;
+  height: 14px;
+}
+.visibility-label:not(:hover,:focus-visible) svg:last-child {
+  opacity: 0.5;
+}
+.visibility-actions {
+  border-top: 1px solid var(--line);
+  display: flex;
+  padding: 4px;
+}
+.visibility-actions button {
+  flex: 1;
+  font-size: 11.5px;
+  color: #c14b2b;
+}
+#visibility .visibility-actions button:disabled {
+  color: #9599a2;
 }
 #single {
   padding: 5px;
@@ -1010,10 +1254,6 @@ progress {
   .brand + .line {
     margin: 0 5px;
   }
-  #axis {
-    width: 62px;
-    height: 62px;
-  }
   .views button {
     padding: 0 9px;
   }
@@ -1024,6 +1264,26 @@ progress {
     width: 32px;
     min-height: 32px;
     height: 32px;
+  }
+  #visibilityToggle[aria-expanded='false'] span:first-of-type {
+    display: none;
+  }
+}
+@media (max-width: 880px) {
+  #visibilityToggle[aria-expanded='false'] span,
+  #visibilityToggle[aria-expanded='false'] svg:last-child {
+    display: none;
+  }
+  #visibility:has(> [hidden]):has(#showAll:enabled)::after {
+    content: '';
+    position: absolute;
+    right: 4px;
+    top: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    pointer-events: none;
   }
 }
 @media (max-width: 760px) {
@@ -1158,8 +1418,15 @@ progress {
     width: 15px;
     height: 15px;
   }
-  #axis {
-    display: none;
+  #projection {
+    font-size: 11px;
+    padding: 0 26px 0 28px;
+  }
+  .projection svg {
+    left: 8px;
+  }
+  .projection svg:last-child {
+    right: 7px;
   }
   .tools {
     padding: 3px;
@@ -1190,9 +1457,21 @@ progress {
   #measures {
     bottom: 54px;
   }
-  #single:has(#getPart[hidden]) {
+  #visibility {
     top: 52px;
-    padding: 1px;
+    max-height: calc(100% - 108px);
+    width: 204px;
+  }
+  #visibility #visibilityToggle {
+    min-height: 34px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  #visibility:has(> [hidden]) {
+    right: calc(var(--inset) + 111px);
+  }
+  #visibilityToggle[aria-expanded='false'] {
+    height: 34px;
   }
   #partSelect {
     font-size: 11px;
@@ -1260,6 +1539,9 @@ progress {
   #light span {
     display: none;
   }
+  #visibility:has(> [hidden]) {
+    right: calc(var(--inset) + 78px);
+  }
   #sec-body .field-head {
     flex-wrap: wrap;
   }
@@ -1272,7 +1554,15 @@ progress {
     display: none;
   }
 }
+@media (max-width: 370px), (max-height: 540px) and (min-width: 570px) and (max-width: 636px) {
+  .tools {
+    left: calc(50% - 20px);
+  }
+}
 @media (max-width: 370px) {
+  .views button {
+    padding: 0 5px;
+  }
   .history {
     display: none;
   }
@@ -1284,9 +1574,6 @@ progress {
   aside {
     height: 100%;
     width: 266px;
-  }
-  #axis {
-    display: none;
   }
   .inside#controls {
     display: block;
@@ -1304,6 +1591,45 @@ progress {
   }
   #light span {
     display: none;
+  }
+  #visibility:has(> [hidden]) {
+    right: calc(var(--inset) + 78px);
+  }
+}
+
+@media (max-height: 540px) and (min-width: 570px) and (max-width: 605px) {
+  .views svg {
+    display: none;
+  }
+}
+
+@container (max-width: 640px) {
+  #viewCube {
+    width: 96px;
+  }
+  #viewDirection {
+    font-size: 11px;
+    padding: 5px 21px 5px 8px;
+  }
+}
+@container (max-width: 330px) {
+  .tools .icon {
+    width: 27px;
+  }
+}
+@container (max-width: 530px) {
+  #viewCube {
+    width: 80px;
+    bottom: calc(var(--inset) + 52px);
+  }
+  #single:not([hidden]) ~ #viewCube,
+  #measures:not([hidden]) ~ #viewCube {
+    bottom: calc(var(--inset) + 100px);
+  }
+}
+@container (max-width: 560px) {
+  #warning {
+    top: calc(var(--inset) + 96px);
   }
 }
 

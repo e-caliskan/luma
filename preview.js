@@ -1,3 +1,129 @@
+function createPartPanel(isVisible, setVisible, inspect, onResize) {
+  const panel = document.getElementById('visibility'),
+    toggle = document.getElementById('visibilityToggle'),
+    body = document.getElementById('visibilityBody'),
+    list = document.getElementById('partGroups'),
+    count = document.getElementById('visibleCount'),
+    show = document.getElementById('showAll'),
+    hide = document.getElementById('hideAll');
+  const groups = {
+    panel: ['Paneller', 'GalleryHorizontalEnd'],
+    post: ['Çıtalar', 'Columns3'],
+    pin: ['Pimler', 'Unplug'],
+    top: ['Üst halka', 'CircleChevronUp'],
+    hub: ['Duy yuvası', 'CircleDot'],
+    lamp: ['Lamba ve duy', 'LampCeiling'],
+    base: ['Alt halka', 'CircleChevronDown'],
+    charm: ['Süsler', 'Sparkles'],
+  };
+  const open = new Set();
+  let parts = [], rows = [], signature, compact;
+  function expand(value) {
+    toggle.setAttribute('aria-expanded', value);
+    body.hidden = !value;
+  }
+  toggle.onclick = () => {
+    expand(body.hidden);
+    onResize();
+  };
+  show.onclick = () => setVisible(parts, true, true);
+  hide.onclick = () => setVisible(parts, false, true);
+  panel.hidden = false;
+
+  function addRow(container, members, title, symbol, children) {
+    const row = document.createElement('div'),
+      label = document.createElement('button'),
+      eye = document.createElement('button'),
+      amount = document.createElement('span');
+    row.className = 'visibility-row';
+    label.className = 'visibility-label';
+    eye.className = 'visibility-eye';
+    const previewOnly = members[0].previewOnly;
+    if (children) {
+      const type = members[0].type;
+      children.className = 'visibility-members';
+      children.id = 'members-' + type;
+      children.hidden = !open.has(type);
+      label.setAttribute('aria-controls', children.id);
+      label.setAttribute('aria-expanded', !children.hidden);
+      label.append(lucide.createElement(lucide.ChevronRight));
+      label.onclick = () => {
+        children.hidden = !children.hidden;
+        label.setAttribute('aria-expanded', !children.hidden);
+        if (children.hidden) open.delete(type);
+        else open.add(type);
+      };
+    } else if (previewOnly) {
+      label.title = translate('Duy, ampul ve kablo yalnızca önizlemede görünür.');
+      label.onclick = () => eye.click();
+    } else {
+      label.title = translate('İncele · {0}', title);
+      label.setAttribute('aria-label', label.title);
+      label.onclick = () => {
+        if (compact) expand(false);
+        inspect(members[0].key);
+      };
+    }
+    if (symbol) label.append(lucide.createElement(lucide[symbol]));
+    label.append(title, amount);
+    if (!children && !previewOnly) label.append(lucide.createElement(lucide.ScanSearch));
+    eye.onclick = () => setVisible(members, !members.every(isVisible));
+    row.append(label, eye);
+    container.append(row);
+    rows.push({ row, members, title, eye, amount, group: !!children });
+  }
+  function sync() {
+    const printable = parts.filter(p => !p.previewOnly);
+    count.textContent = printable.filter(isVisible).length + ' / ' + printable.length;
+    show.disabled = parts.every(isVisible);
+    hide.disabled = !parts.some(isVisible);
+    for (const { row, members, title, eye, amount, group } of rows) {
+      const n = members.filter(isVisible).length;
+      if (group) amount.textContent = n === members.length ? n : n + '/' + members.length;
+      const status = !n ? 'off' : n === members.length ? 'on' : 'mixed';
+      if (row.dataset.visibility === status) continue;
+      row.dataset.visibility = status;
+      const full = status === 'on';
+      const action = group
+        ? (full ? '{0} grubunu gizle' : '{0} grubunu göster')
+        : (full ? 'Gizle · {0}' : 'Göster · {0}');
+      eye.title = translate(action, title);
+      eye.setAttribute('aria-label', eye.title);
+      eye.replaceChildren(lucide.createElement(n ? lucide.Eye : lucide.EyeOff));
+    }
+  }
+  return {
+    sync,
+    resize(width, height) {
+      const small = width < 860 || height < 465;
+      if (compact !== small) expand(!small);
+      compact = small;
+      return body.hidden || width < 600 ? 0 : width - panel.offsetLeft + 18;
+    },
+    update(next) {
+      // Preserve expanded rows, scroll and keyboard focus during geometry changes.
+      const id = JSON.stringify([I18n.lang, ...next.map(p => [p.key, p.name])]);
+      if (id !== signature) {
+        signature = id;
+        parts = next;
+        rows = [];
+        list.replaceChildren();
+        for (const [type, [name, symbol]] of Object.entries(groups)) {
+          const members = parts.filter(p => p.type === type);
+          if (!members.length) continue;
+          const children = members.length > 1 ? document.createElement('div') : null;
+          addRow(list, members, translate(name), symbol, children);
+          if (children) {
+            list.append(children);
+            for (const part of members) addRow(children, [part], part.name);
+          }
+        }
+      }
+      sync();
+    },
+  };
+}
+
 const Studio = (() => {
   const $ = (id) => document.getElementById(id),
     T = THREE,
@@ -11,11 +137,14 @@ const Studio = (() => {
     el.append(fallback);
     const update = () => fallback.textContent = translate('3B görünüm için WebGL gerekiyor. Tarayıcının donanım hızlandırmasını açıp sayfayı yeniden yükle. STL indirmeye devam edebilirsin.');
     update();
-    return { update, updateLabels: update, light: true, select() {}, angle() {}, focusCharm() {} };
+    return { update, updateLabels: update, light: true, select() {}, resetView() {}, angle() {}, focusCharm() {} };
   }
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(15, 1, 0.5, 10000),
-    root = new T.Group();
+    perspective = new T.PerspectiveCamera(15, 1, 0.5, 10000),
+    orthographic = new T.OrthographicCamera(-1, 1, 1, -1, perspective.near, perspective.far),
+    root = new T.Group(),
+    fixture = new T.Group();
+  let camera = perspective;
   scene.add(root);
   const levels = {
     fast: { texture: 224, segments: 24, pixelRatio: 1, anisotropy: 1 },
@@ -42,6 +171,9 @@ const Studio = (() => {
     yaw = 0.174,
     pitch = -0.117,
     zoom = 1,
+    panX = 0,
+    panY = 0,
+    panelShift = 0,
     dim = false;
   let extent = 0,
     center = 0,
@@ -52,6 +184,34 @@ const Studio = (() => {
   const texCache = new Map(),
     imageKeys = new WeakMap(),
     pick = new T.Raycaster();
+  // Visibility belongs to the preview only. Inspection temporarily overrides it.
+  const lamp = { key: 'lamp', type: 'lamp', previewOnly: true };
+  const hidden = new Set();
+  const isVisible = ({ key }) => single ? single === key : !hidden.has(key);
+  const panel = createPartPanel(isVisible, setVisible, key => select(key, exploded), () => {
+    fit();
+    queueRender();
+  });
+  function applyVisibility() {
+    for (const item of items) item.parent.visible = isVisible(item.userData);
+    fixture.visible = isVisible(lamp);
+    $('floor').hidden = !!single || exploded || !parts.some(isVisible);
+  }
+  function setVisible(members, value, all = false) {
+    if (single) {
+      hidden.clear();
+      for (const part of parts) if (part.key !== single) hidden.add(part.key);
+      hidden.add(lamp.key);
+    }
+    for (const { key } of all ? [...parts, lamp] : members) {
+      if (value) hidden.delete(key);
+      else hidden.add(key);
+    }
+    if (single) return select('', exploded);
+    applyVisibility();
+    panel.sync();
+    queueRender();
+  }
   let imageSerial = 0;
   const color = (v) => new T.Color(v);
   const metal = (c, shine = 24) =>
@@ -66,6 +226,7 @@ const Studio = (() => {
       }
     });
     root.clear();
+    fixture.clear();
     geos.forEach((g) => g.dispose());
     materials.forEach((m) => m.dispose());
   }
@@ -145,7 +306,7 @@ const Studio = (() => {
     }
     return texCache.get(key);
   }
-  function attachShade(group, s, d) {
+  function attachLamp(group, s, d) {
     const y = d.top + s.ring;
     cylinder(group, y + 600, 0, 1.68, 1.68, 1200, '#e6d5b9');
     cylinder(group, y + 20, 0, 5, 6.5, 15, '#ead6ad');
@@ -174,7 +335,9 @@ const Studio = (() => {
     reset();
     items = [];
     parts = Model.parts(s);
-    if (!parts.some((p) => p.key === single)) single = '';
+    const keys = new Set(parts.map(p => p.key));
+    for (const key of hidden) if (key !== lamp.key && !keys.has(key)) hidden.delete(key);
+    if (!keys.has(single)) single = '';
     const H = d.top + s.ring,
       B = d.bottom - s.ring;
     let low = B;
@@ -185,12 +348,13 @@ const Studio = (() => {
       const { type, id, angle, kind } = part,
         group = new T.Group();
       group.rotation.y = angle;
-      const rad = offset * { panel: 1, post: 1.35, hub: 0, base: 0.55, top: 0.55, charm: 0.8 }[type];
+      const rad = offset * { panel: 1, post: 1.35, pin: 1.7, hub: 0, base: 0.55, top: 0.55, charm: 0.8 }[type];
       const dy =
         offset *
         {
           panel: 0,
           post: (part.level - (d.sections - 1) / 2) * 0.18,
+          pin: (part.level - d.sections / 2) * 0.18,
           hub: 1.48,
           base: -0.86,
           top: 0.92,
@@ -224,6 +388,8 @@ const Studio = (() => {
           }
           geo.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
           mat.vertexColors = true;
+        } else if (type === 'pin') {
+          mat = metal(tones[part.column]);
         } else if (type === 'charm') {
           if (kind === 'balloon') {
             const pal = [
@@ -301,7 +467,10 @@ const Studio = (() => {
         t.dispose();
         texCache.delete(k);
       }
-    if (!exploded && !single) attachShade(root, s, d);
+    if (!exploded && !single) {
+      attachLamp(fixture, s, d);
+      root.add(fixture);
+    }
     center = single ? 0 : (H + low) / 2 + (exploded ? -0.06 : 0.032) * (H - low);
     if (!single) {
       width = s.diameter + offset * 2.7;
@@ -309,10 +478,8 @@ const Studio = (() => {
     }
     bulb.position.y = d.top - 20;
     bulb.intensity = light && !single ? d.R * d.R * 1.38 : 0;
-    $('floor').hidden = !!single || exploded;
-    $('single').hidden = !single && !exploded;
-    $('getPart').hidden = !single;
-    $('showAll').hidden = !single;
+    applyVisibility();
+    $('single').hidden = !single;
     $('ruler').disabled = !!single || exploded;
     $('separated').setAttribute('aria-pressed', exploded || !!single);
     $('assembled').setAttribute('aria-pressed', !exploded && !single);
@@ -320,6 +487,7 @@ const Studio = (() => {
     updateLabels();
   }
   function updateLabels() {
+    panel.update(fixture.parent ? [...parts, lamp] : parts);
     $('partSelect').innerHTML =
       '<option value="">' + translate('Tüm parçalar') + ' (' +
       parts.length +
@@ -328,70 +496,91 @@ const Studio = (() => {
     $('partSelect').value = single;
     render();
   }
+  function applyPan(W, H) {
+    // Shift the projection so rotation stays centered on the model and picking follows it.
+    const x = panX * W - panelShift;
+    camera.setViewOffset(W, H, -x, -panY * H, W, H);
+    $('floor').style.translate = `${x}px ${panY * H}px`;
+  }
+  function panBy(dx, dy) {
+    const W = el.clientWidth, H = el.clientHeight;
+    if (!W || !H) return;
+    panX += dx / W;
+    panY += dy / H;
+    applyPan(W, H);
+    queueRender();
+  }
   function fit() {
     const W = el.clientWidth,
       H = el.clientHeight;
     if (!W || !H) return;
+    const reserved = panel.resize(W, H);
     if (
       renderer.domElement.width !== Math.floor(W * renderer.getPixelRatio()) ||
       renderer.domElement.height !== Math.floor(H * renderer.getPixelRatio())
     )
       renderer.setSize(W, H, false);
-    camera.aspect = W / H;
-    camera.updateProjectionMatrix();
     const phone = W < 640;
     const occupancy = single ? 0.61 : exploded ? 0.63 : phone ? 0.61 : 0.677;
+    const available = Math.min(W * (phone ? 0.78 : 0.72), (W - reserved) * 0.9);
     extent = Math.max(
       height / occupancy,
-      width / ((phone ? 0.78 : 0.72) * camera.aspect),
+      width * H / available,
       width * 0.82 + height * 0.67,
     );
-    distance = extent / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    $('floor').style.width = Math.min(85, (100 * width) / (extent * camera.aspect)) + '%';
+    // Use the existing margin first, then shift only enough to clear the panel.
+    panelShift = Math.max(0, reserved - (W - width * H / extent) / 2);
+    // Match both projections at the orbit center, including after a resize.
+    const aspect = W / H;
+    distance = extent / (2 * Math.tan((perspective.fov * Math.PI) / 360));
+    orthographic.top = extent / 2;
+    orthographic.bottom = -orthographic.top;
+    orthographic.right = orthographic.top * aspect;
+    orthographic.left = -orthographic.right;
+    applyPan(W, H);
+    $('floor').style.width = Math.min(85, (100 * width) / (extent * aspect)) + '%';
   }
-  function drawAxis() {
-    const c = $('axis').getContext('2d');
-    c.clearRect(0, 0, 180, 180);
-    const axes = [
-      ['X', '#dc786f', 1, 0, 0],
-      ['Y', '#67a487', 0, 1, 0],
-      ['Z', '#679dc4', 0, 0, 1],
-    ];
-    const rot = camera.quaternion.clone().invert();
-    c.font = 'bold 24px sans-serif';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    const list = axes
-      .map(([label, col, x, y, z]) => ({ label, col, v: new T.Vector3(x, y, z).applyQuaternion(rot) }))
-      .sort((a, b) => a.v.z - b.v.z);
-    for (let { label, col, v } of list) {
-      let a = Math.atan2(-v.y, v.x),
-        r = 52;
-      if (v.z > 0.9 && Math.abs(v.y) < 0.35 && Math.abs(v.x) < 0.3) a = 2.32;
-      const x = 90 + r * Math.cos(a),
-        y = 90 + r * Math.sin(a);
-      c.strokeStyle = c.fillStyle = col;
-      c.lineWidth = 4;
-      c.beginPath();
-      c.moveTo(90, 90);
-      c.lineTo(x, y);
-      c.stroke();
-      c.fillText(label, 90 + (r + 19) * Math.cos(a), 90 + (r + 19) * Math.sin(a));
+  let snapFrame = 0;
+  function orbit(dx, dy) {
+    yaw -= dx * 0.008;
+    pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch + dy * 0.007));
+    queueRender();
+  }
+  function snapTo(direction) {
+    stop();
+    const { x, y, z } = direction;
+    const fromYaw = yaw, fromPitch = pitch;
+    const targetYaw = x || z ? Math.atan2(x, z) : 0;
+    const delta = targetYaw - fromYaw;
+    const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+    const tilt = Math.atan2(y, Math.hypot(x, z)) - fromPitch;
+    const startTime = performance.now();
+    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260;
+    function step(now) {
+      const t = duration ? Math.min(1, Math.max(0, (now - startTime) / duration)) : 1;
+      const eased = t * t * (3 - 2 * t);
+      yaw = fromYaw + turn * eased;
+      pitch = fromPitch + tilt * eased;
+      render();
+      snapFrame = t < 1 ? requestAnimationFrame(step) : 0;
     }
-    c.fillStyle = '#8d919a';
-    c.beginPath();
-    c.arc(90, 90, 6, 0, 7);
-    c.fill();
+    step(startTime);
   }
+  const drawCube = createViewCube($('viewCube'), stop, orbit, snapTo);
   function render() {
     if (!state) return;
-    const dist = distance / zoom;
+    if (camera === orthographic && camera.zoom !== zoom) {
+      camera.zoom = zoom;
+      camera.updateProjectionMatrix();
+    }
+    const dist = camera === perspective ? distance / zoom : distance;
     camera.position.set(
       Math.sin(yaw) * Math.cos(pitch) * dist,
       center + Math.sin(pitch) * dist,
       Math.cos(yaw) * Math.cos(pitch) * dist,
     );
-    camera.lookAt(0, center, 0);
+    // Explicit rotation keeps the top and bottom views stable at exactly ±90°.
+    camera.rotation.set(-pitch, yaw, 0, 'YXZ');
     if (!single)
       for (const item of items) {
         if (!item.userData.key.startsWith('charm-')) continue;
@@ -407,7 +596,7 @@ const Studio = (() => {
         if (!renderer.getContext().isContextLost()) throw e;
       }
     }
-    drawAxis();
+    drawCube(camera.quaternion);
     $('zoom').textContent = Math.round(zoom * 100) + '%';
     const m = $('measures');
     m.hidden = !dim || exploded || !!single;
@@ -423,6 +612,8 @@ const Studio = (() => {
     }
   }
   function stop() {
+    cancelAnimationFrame(snapFrame);
+    snapFrame = 0;
     rotate = false;
     $('spin').setAttribute('aria-pressed', false);
   }
@@ -438,58 +629,77 @@ const Studio = (() => {
     zoom = Math.max(0.48, Math.min(3.2, z));
     queueRender();
   }
+  function resetFraming() {
+    zoom = 1;
+    panX = panY = 0;
+  }
   function select(key, explode = true) {
     stop();
     single = key;
     exploded = explode;
-    zoom = 1;
+    resetFraming();
     yaw = single ? -0.32 : 0.174;
-    pitch = single || exploded ? 0.4 : -0.117;
+    pitch = state?.joints && /^(top|base|hub)-/.test(single)
+      ? (single.startsWith('top-') ? -1 : 1) * 1.05
+      : single || exploded ? 0.4 : -0.117;
     rebuild();
   }
   const pointers = new Map();
-  let last = 0,
-    start;
+  let dragPan = false, start;
   function pinch() {
     const [a, b] = [...pointers.values()];
     return Math.hypot(a.x - b.x, a.y - b.y);
   }
+  const dragTools = [$('pan'), $('move')];
+  let dragTool = null;
+  for (const tool of dragTools) {
+    tool.onclick = () => {
+      dragTool = dragTool === tool ? null : tool;
+      for (const button of dragTools) button.setAttribute('aria-pressed', button === dragTool);
+      el.classList.toggle('move', dragTool === $('move'));
+    };
+  }
+  el.oncontextmenu = (e) => e.preventDefault();
   el.onpointerdown = (e) => {
+    if (e.button > 2 || pointers.size >= 2) return;
+    if (e.button !== 0) e.preventDefault();
     stop();
     el.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
-    if (pointers.size === 2) {
-      last = pinch();
-      start = null;
-    } else start = e;
+    const shortcut = e.button !== 0 || e.shiftKey;
+    dragPan = pointers.size === 2 || shortcut || !!dragTool;
+    start = pointers.size === 1 && !shortcut && dragTool !== $('pan') ? e : null;
   };
   el.onpointermove = (e) => {
     const p = pointers.get(e.pointerId);
     if (!p) return;
-    pointers.set(e.pointerId, e);
+    const dx = e.x - p.x, dy = e.y - p.y;
     if (pointers.size === 2) {
-      const d = pinch();
-      if (last) setZoom((zoom * d) / last);
-      last = d;
+      const previous = pinch();
+      pointers.set(e.pointerId, e);
+      // Each finger contributes half of the midpoint's motion.
+      panBy(dx / 2, dy / 2);
+      if (previous) setZoom((zoom * pinch()) / previous);
       return;
     }
-    yaw -= (e.x - p.x) * 0.008;
-    pitch = Math.max(-1.5, Math.min(1.5, pitch + (e.y - p.y) * 0.007));
-    queueRender();
+    pointers.set(e.pointerId, e);
+    if (start && Math.hypot(e.x - start.x, e.y - start.y) >= 5) start = null;
+    if (dragPan) return panBy(dx, dy);
+    orbit(dx, dy);
   };
   el.onpointerup = (e) => {
-    pointers.delete(e.pointerId);
+    if (!pointers.delete(e.pointerId)) return;
     if (exploded && !single && start && Math.hypot(e.x - start.x, e.y - start.y) < 5) {
       const r = el.getBoundingClientRect();
       pick.setFromCamera(
         { x: (2 * (e.x - r.left)) / r.width - 1, y: 1 - (2 * (e.y - r.top)) / r.height },
         camera,
       );
-      const hit = pick.intersectObjects(items, false)[0];
+      const hit = pick.intersectObjects(items.filter(item => item.parent.visible), false)[0];
       if (hit) select(hit.object.userData.key);
     }
   };
-  el.onpointercancel = (e) => pointers.delete(e.pointerId);
+  el.onpointercancel = el.onlostpointercapture = (e) => pointers.delete(e.pointerId);
   el.addEventListener(
     'wheel',
     (e) => {
@@ -502,6 +712,13 @@ const Studio = (() => {
   $('minus').onclick = () => setZoom(zoom - 0.1);
   $('zoom').onclick = () => setZoom(1);
   $('fit').onclick = () => select(single, exploded);
+  const projection = $('projection');
+  projection.value = 'perspective';
+  projection.onchange = () => {
+    camera = projection.value === 'orthographic' ? orthographic : perspective;
+    fit();
+    render();
+  };
   $('light').onclick = () => {
     light = !light;
     $('light').setAttribute('aria-pressed', light);
@@ -518,6 +735,7 @@ const Studio = (() => {
       stop();
       return;
     }
+    stop();
     rotate = true;
     $('spin').setAttribute('aria-pressed', true);
     let prev = performance.now();
@@ -531,8 +749,12 @@ const Studio = (() => {
     requestAnimationFrame(tick);
   };
   $('assembled').onclick = () => select('', false);
-  $('separated').onclick = $('showAll').onclick = () => select('');
-  $('partSelect').onchange = (e) => select(e.target.value);
+  $('separated').onclick = () => select('');
+  $('exitInspection').onclick = () => select('', exploded);
+  $('partSelect').onchange = (e) => {
+    if (!e.target.value) hidden.clear();
+    select(e.target.value, exploded);
+  };
   $('getPart').onclick = () => Downloads.one(single);
   $('fullscreen').onclick = async () => {
     try {
@@ -564,19 +786,28 @@ const Studio = (() => {
         stop();
         single = '';
         exploded = false;
-        zoom = 1;
+        resetFraming();
         pitch = -0.117;
         yaw = (2 * Math.PI * focusPanel) / s.count;
       }
       rebuild();
     },
     select,
+    resetView(explode = false) {
+      hidden.clear();
+      select('', explode);
+    },
     focusCharm(i) {
       const part = parts.find((p) => p.key === 'charm-' + (i + 1));
       if (!part) return;
       stop();
+      if (hidden.delete(part.key) && !single && !exploded) {
+        applyVisibility();
+        panel.sync();
+      }
       if (single || exploded) select('', false);
-      zoom = 1;
+      resetFraming();
+      fit();
       yaw = part.angle;
       pitch = -0.2;
       render();

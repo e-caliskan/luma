@@ -8,6 +8,7 @@ function createModel(localize = value => value) {
   const names = {
     panel: 'Panel',
     post: 'Dikey çıta',
+    pin: 'Çıta birleştirme pimi',
     top: 'Üst halka',
     base: 'Alt halka',
     hub: 'Duy yuvası',
@@ -19,6 +20,7 @@ function createModel(localize = value => value) {
   const files = {
     panel: 'panel',
     post: 'cita',
+    pin: 'cita-pimi',
     top: 'ust-halka',
     base: 'alt-halka',
     hub: 'duy-yuvasi',
@@ -48,17 +50,27 @@ function createModel(localize = value => value) {
   const pad = (n) => String(n).padStart(2, '0');
   function dims(s) {
     const R = s.diameter / 2,
-      r = R - s.depth / 2,
+      // Keep a rim around each open seat and material behind the panel grooves.
+      halfDepth = s.joints ? max(s.depth / 2, s.thick / 2 + 2 * s.fit + 2.6) : s.depth / 2,
+      r = R - halfDepth,
       a = tau / s.count,
-      groove = min(s.width * 0.27, 4);
+      seat = s.joints ? min(3.2, round(s.ring * 0.45 * 5) / 5) : 0,
+      span = s.height + s.gap + 2 * seat,
+      maxSpan = max(s.bedX - 2 * s.margin, s.bedY - 2 * s.margin, s.bedZ),
+      sections = s.split ? ceil(span / maxSpan) : 1,
+      groove = min(s.width * 0.27, 4, s.joints && sections > 1 ? s.width / 2 - 2.8 : Infinity);
     const arc = a * r - s.width + 2 * (groove - s.fit);
     const edge = s.thick,
       frame = min(s.frame, arc * 0.18, s.height * 0.2);
-    const hub = s.bore / 2 + 10;
-    const size = min(s.size, 1.84 * (r - 1) * sin(pi / (s.count * s.drops)));
-    const phase = s.drops === 2 ? min(a * 0.25, (s.width * 0.5 + s.hole * 0.5 + 2) / r) : 0;
-    const maxSpan = max(s.bedX - 2 * s.margin, s.bedY - 2 * s.margin, s.bedZ);
-    const sections = s.split ? ceil((s.height + s.gap) / maxSpan) : 1;
+    const hub = max(s.bore / 2 + 10, s.joints ? 5.7 + (3.6 + s.fit) / Math.tan(a / 2) : 0);
+    const postHalf = halfDepth - (s.joints ? 1.4 + s.fit : 0);
+    const seatAngle = (s.width / 2 + s.fit) / r;
+    const seatBack = (r - postHalf - s.fit) * cos(seatAngle);
+    const inner = s.joints ? min(R - 2 * halfDepth, seatBack - 1.2) : R - s.depth;
+    // In joint mode the ring seams sit under the posts. Keep both string holes clear of the seats.
+    const offset = (s.width / 2 + s.hole / 2 + (s.joints ? s.fit + 1.2 : 2)) / r;
+    const phase = s.drops === 1 ? 0 : s.joints ? min(a / 4, a / 2 - offset) : min(a / 4, offset);
+    const size = min(s.size, 1.84 * (r - 1) * sin(s.joints && s.drops === 2 ? phase : a / (2 * s.drops)));
     return {
       R,
       r,
@@ -71,6 +83,12 @@ function createModel(localize = value => value) {
       size,
       phase,
       sections,
+      span,
+      seat,
+      seatAngle,
+      seatBack,
+      postHalf,
+      inner,
       top: s.height / 2 + s.gap,
       bottom: -s.height / 2,
     };
@@ -95,26 +113,33 @@ function createModel(localize = value => value) {
       });
     }
     for (let i = 0; i < s.count; i++) add('panel', i + 1, i * d.a, 0);
-    const len = (s.height + s.gap) / d.sections;
+    const len = d.span / d.sections;
     const orient = len <= s.bedX - 2 * s.margin ? 'x' : len <= s.bedY - 2 * s.margin ? 'y' : 'z';
     for (let i = 0; i < s.count; i++)
       for (let j = 0; j < d.sections; j++) {
         const id = i * d.sections + j + 1;
-        add('post', id, (i - 0.5) * d.a, d.bottom + (j + 0.5) * len, 'post', {
+        add('post', id, (i - 0.5) * d.a, d.bottom - d.seat + (j + 0.5) * len, 'post', {
           column: i,
           level: j,
           orient,
           len,
         });
+        if (s.joints && j > 0)
+          add('pin', i * (d.sections - 1) + j, (i - 0.5) * d.a, d.bottom - d.seat + j * len, 'pin', {
+            orient: 'y', column: i, level: j,
+          });
       }
-    for (let i = 0; i < s.count; i++) add('top', i + 1, i * d.a, d.top + s.ring / 2);
+    for (let i = 0; i < s.count; i++)
+      add('top', i + 1, i * d.a, d.top + s.ring / 2, 'top', { flip: !!s.joints });
     add('hub', 0, 0, d.top + s.ring / 2);
     for (let i = 0; i < s.count; i++)
-      add('base', i + 1, (i + (s.drops === 2 ? 0.25 : 0)) * d.a + d.phase, d.bottom - s.ring / 2);
+      add('base', i + 1, s.joints ? i * d.a : (i + (s.drops === 2 ? 0.25 : 0)) * d.a + d.phase, d.bottom - s.ring / 2);
     if (s.ornaments) {
       const kinds = charmKinds(s);
       for (let i = 0; i < kinds.length; i++) {
-        const a = (i * d.a) / s.drops + d.phase;
+        const a = s.joints && s.drops === 2
+          ? Math.floor(i / 2) * d.a + (i % 2 ? d.phase : -d.phase)
+          : (i * d.a) / s.drops + d.phase;
         const kind = kinds[i];
         const length =
           s.length *
@@ -203,11 +228,147 @@ function createModel(localize = value => value) {
     }
     return { v: new Float32Array(verts), f: new Uint32Array(idx) };
   }
+  // The two profiles of a seated ring share their perimeter, except at the open
+  // ends. Triangulate the exposed floors too, so each STL is a single shell.
+  function seatedRing(bottom, face, floors, shoulders, holes, s, d, upper) {
+    const v = [], f = [];
+    const levels = [-s.ring / 2, s.ring / 2 - d.seat, s.ring / 2];
+    const layers = levels.map(() => new Map());
+    function vertex(point, layer) {
+      const map = layers[layer];
+      if (!map.has(point)) {
+        map.set(point, v.length / 3);
+        v.push(point[0], levels[layer], point[1]);
+      }
+      return map.get(point);
+    }
+    function cap(outline, cuts, layer) {
+      const points = outline.slice(), starts = [];
+      for (const hole of cuts) {
+        starts.push(points.length);
+        points.push(...hole);
+      }
+      const indices = points.map(p => vertex(p, layer));
+      const triangles = earcut(points.flat(), starts, 2);
+      for (let i = 0; i < triangles.length; i += 3) {
+        const a = indices[triangles[i]], b = indices[triangles[i + 1]], c = indices[triangles[i + 2]];
+        if (layer === 0) f.push(a, b, c);
+        else f.push(c, b, a);
+      }
+    }
+    // Clockwise outer loop in XZ, counterclockwise string holes.
+    function walls(loop, layer) {
+      loop.forEach((p, i) => {
+        // At the bed, each straight seam edge has just two endpoints. Introduce
+        // the seat corner only at floor height to avoid a collinear cap triangle.
+        if (!layer && shoulders.has(p)) return;
+        const next = loop[(i + 1) % loop.length];
+        const split = !layer && shoulders.has(next);
+        const q = split ? loop[(i + 2) % loop.length] : next;
+        const a = vertex(p, layer), b = vertex(q, layer);
+        const c = vertex(q, layer + 1), e = vertex(p, layer + 1);
+        if (split) {
+          const m = vertex(next, 1);
+          f.push(a, b, m, b, c, m, a, m, e);
+        } else f.push(a, b, c, a, c, e);
+      });
+    }
+    cap(bottom.filter(p => !shoulders.has(p)), holes, 0);
+    cap(face, holes, 2);
+    for (const floor of floors) cap(floor, [], 1);
+    for (const path of [bottom, ...holes]) walls(path, 0);
+    for (const path of [face, ...holes]) walls(path, 1);
+    if (upper) {
+      for (let i = 1; i < v.length; i += 3) v[i] *= -1;
+      f.reverse();
+    }
+    return { v: new Float32Array(v), f: new Uint32Array(f) };
+  }
+  const turn = (a, x, z) => [x * cos(a) + z * sin(a), z * cos(a) - x * sin(a)];
+  // Offset the sloping flanks perpendicular to their surface. The socket also
+  // has end clearance. Both profiles are constant along the print axis.
+  function dovetail(length, head, clearance = 0) {
+    const neck = head * 0.56;
+    const slope = (head - neck) / length;
+    const gap = clearance * Math.hypot(1, slope);
+    const tip = head + gap + slope * clearance;
+    return [[0, neck + gap], [length + clearance, tip], [length + clearance, -tip], [0, -neck - gap]];
+  }
+  function spoke(s, d, socket) {
+    const half = min(s.arm / 2, d.hub * sin(d.a / 2) * 0.82);
+    const flat = Math.sqrt(d.hub ** 2 - half ** 2);
+    const head = min(4, half, (flat - 4.2 - s.fit) * Math.tan(d.a / 2) - 1 - 1.6 * s.fit);
+    const key = dovetail(4.2, head, socket ? s.fit : 0);
+    return {
+      half,
+      angle: Math.asin(half / d.hub),
+      path: [[half, flat], ...key.map(([u, v]) => [v, flat - u]), [-half, flat]],
+    };
+  }
+  function socketMount(s, d) {
+    const path = [];
+    const arm = spoke(s, d, true);
+    for (let i = 0; i < s.count; i++) {
+      const a = i * d.a;
+      // The circular lands supply the two end points of each flat.
+      for (const [x, z] of arm.path.slice(1, -1).reverse()) path.push(turn(a, x, z));
+      arc(path, a + arm.angle, a + d.a - arm.angle, d.hub, ceil(240 / s.count));
+    }
+    return solid(path, [circle(0, 0, s.bore / 2, 180)], s.ring);
+  }
+  function joinedRing(s, d, upper, holes) {
+    const a = d.a / 2, steps = ceil(480 / s.count);
+    const bottom = [], face = [], floors = [], shoulders = new Set();
+    function shared(path) {
+      bottom.push(...path);
+      face.push(...path);
+    }
+    function end(side) {
+      const angle = side * a, depth = d.postHalf + s.fit;
+      const start = polar(angle, d.r + depth), stop = polar(angle, d.seatBack);
+      shoulders.add(start);
+      shoulders.add(stop);
+      const length = min(5.5, s.width / 2 - 1);
+      const head = min(4, depth - 0.55 - 1.6 * s.fit);
+      const joint = dovetail(length, head, side < 0 ? s.fit : 0)
+        .map(([x, z]) => turn(angle, x, d.r + z));
+      const pocket = [];
+      arc(pocket, angle, angle - side * d.seatAngle, d.r + depth, 8);
+      pocket.shift();
+      pocket.push(turn(angle, -side * d.seatBack * Math.tan(d.seatAngle), d.seatBack));
+      const low = [start, ...joint, stop], high = [start, ...pocket, stop];
+      floors.push([...low, ...pocket.slice().reverse()]);
+      bottom.push(...(side > 0 ? low : low.reverse()));
+      face.push(...(side > 0 ? high : high.reverse()));
+    }
+    const outer = [], inner = [];
+    arc(outer, -a, a, d.R, steps);
+    shared(outer);
+    end(1);
+    if (upper) {
+      const arm = spoke(s, d, false);
+      const half = Math.asin(arm.half / d.inner);
+      arc(inner, a, half, d.inner, ceil(steps / 2));
+      inner.push(...arm.path);
+      arc(inner, -half, -a, d.inner, ceil(steps / 2));
+    } else arc(inner, a, -a, d.inner, steps);
+    shared(inner);
+    end(-1);
+    return seatedRing(bottom, face, floors, shoulders, holes, s, d, upper);
+  }
   function ring(s, d, upper) {
     const path = [],
       holes = [],
       a = d.a / 2,
-      inner = d.R - s.depth;
+      inner = d.inner;
+    if (!upper && s.ornaments) {
+      const angles = s.drops === 1 ? [0] : s.joints ? [-d.phase, d.phase] : [-a / 2, a / 2];
+      for (const theta of angles) {
+        const [x, z] = polar(theta, d.r);
+        holes.push(circle(x, z, s.hole / 2, 32));
+      }
+    }
+    if (s.joints) return joinedRing(s, d, upper, holes);
     const steps = ceil(480 / s.count);
     arc(path, -a, a, d.R, steps);
     if (upper) {
@@ -218,20 +379,25 @@ function createModel(localize = value => value) {
       arc(path, -half, -a, inner, ceil(steps / 2));
     } else {
       arc(path, a, -a, inner, steps);
-      if (s.ornaments)
-        for (let j = 0; j < s.drops; j++) {
-          const [x, z] = polar(a * (((j + 0.5) * 2) / s.drops - 1), d.r);
-          holes.push(circle(x, z, s.hole / 2, 32));
-        }
     }
     return solid(path, holes, s.ring);
   }
-  function post(s, d) {
+  // Split posts share a through-channel with a pitched roof when printed on
+  // their side. The flat-backed loose pin spans the seam without a blind bore.
+  function pinProfile(s, d, gap) {
+    const x = min(2.2, s.width / 2 - d.groove - 1.1 - s.fit);
+    const y = min(2.4, d.postHalf - 1.1 - s.fit);
+    const w = x + gap, h = y + gap;
+    const bevel = x - 0.4 + (2 - Math.SQRT2) * gap;
+    return [[-w, -h], [w, -h], [w, h - bevel], [w - bevel, h], [-w + bevel, h], [-w, h - bevel]]
+      .map(([u, v]) => [u, d.r + v]);
+  }
+  function post(s, d, len = d.span / d.sections) {
     // Both slots follow the arc of the panel, with independent radial and end clearance.
     const w = s.width / 2,
       g = w - d.groove,
       t = d.edge / 2 + s.fit,
-      q = s.depth / 2;
+      q = d.postHalf;
     const b = min(1.6, (q - t) * 0.65);
     const path = [];
     function corner(x, y, start) {
@@ -248,8 +414,8 @@ function createModel(localize = value => value) {
     path.push([w, -t], [g, -t], [g, t], [w, t]);
     return solid(
       path.map(([x, y]) => polar(x / d.r, d.r + y)),
-      [],
-      (s.height + s.gap) / d.sections,
+      s.joints && d.sections > 1 ? [pinProfile(s, d, s.fit)] : [],
+      len,
     );
   }
   function panel(s, d, image) {
@@ -431,7 +597,10 @@ function createModel(localize = value => value) {
         return ring(s, d, part.type === 'top');
       case 'post':
         return post(s, d);
+      case 'pin':
+        return solid(pinProfile(s, d, 0), [], 20);
       case 'hub':
+        if (s.joints) return socketMount(s, d);
         return solid(circle(0, 0, d.hub, 240), [circle(0, 0, s.bore * 0.5, 180)], s.ring);
       case 'charm':
         return ornament(s, d, part);
@@ -440,13 +609,24 @@ function createModel(localize = value => value) {
   // A short post and one matching end of a panel, in the exact selected curvature.
   function samples(s) {
     const small = { ...s, height: 18, gap: 0, split: false };
-    const d = dims(small);
+    const d = dims(s);
     const sample = { ...d, arc: min(27, d.arc), frame: 2 };
     const image = { width: 64, height: 37, data: new Uint8Array(64 * 37 * 4).fill(255) };
-    return {
-      [localize('cita-test.stl')]: stl({ type: 'post', orient: 'z', file: localize('cita-test.stl') }, post(small, d)),
+    const files = {
+      [localize('cita-test.stl')]: stl({ type: 'post', orient: 'z', file: localize('cita-test.stl') }, post(s, d, 18)),
       'panel-test.stl': stl({ type: 'panel', file: 'panel-test.stl' }, panel(small, sample, image)),
     };
+    if (s.joints) {
+      // Shorten only the span. The curvature, ramps, seats and clearance stay full size.
+      const slice = { ...d, a: (s.width + 9) / d.r };
+      const file = localize('halka-test.stl');
+      files[file] = stl({ type: 'base', file }, joinedRing(s, slice, false, []));
+      if (d.sections > 1) {
+        const pin = { type: 'pin', orient: 'y', file: localize('pim-test.stl') };
+        files[pin.file] = stl(pin, build(s, pin));
+      }
+    }
+    return files;
   }
   function bounds(geo) {
     const lo = [Infinity, Infinity, Infinity],
@@ -487,6 +667,11 @@ function createModel(localize = value => value) {
         pos[i] = y;
         pos[i + 1] = hi[0] - v[i];
         pos[i + 2] = z;
+      } else if (part.flip) {
+        // Print the top ring upside down so both post seats open upwards.
+        pos[i] = x;
+        pos[i + 1] = z;
+        pos[i + 2] = hi[1] - v[i + 1];
       } else {
         pos[i] = x;
         pos[i + 1] = hi[2] - v[i + 2];

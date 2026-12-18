@@ -36,6 +36,7 @@ const defaults = () => ({
   depth: 14,
   width: 15,
   fit: 0.25,
+  joints: true,
   thin: 0.8,
   thick: 3,
   frame: 5,
@@ -268,6 +269,29 @@ function tiles(current, extra = false) {
 function thumbs(scope) {
   scope.querySelectorAll('.tiles canvas').forEach((c) => Art.thumbnail(c, c.closest('button').dataset.theme));
 }
+function assemblySteps(s) {
+  const d = Model.dims(s);
+  return [
+    translate('Halkaları STL’deki yönlerinde, düz yüzeyleri tablaya ve çıta yuvaları yukarı bakacak şekilde bas.'),
+    translate('Halka uçlarını yukarıdan kaydırarak birleştir. Üst halkayı birleştirirken kolları aynı anda duy yuvasındaki karşılıklarına geçir.'),
+    ...(d.sections > 1 ? [translate('Her çıta ekinde pimin 10 mm’sini ilk parçaya sok. Eğik yüzleri kanalla hizalayıp ikinci parçayı tak.')] : []),
+    translate('Çıtaları alt halkadaki yuvalara oturt. Panelleri kanallardan aşağı kaydır. Üst halkayı çevirip yuvaları çıtalara geçir.'),
+    translate('Geçmeler hizalama içindir. Önce yapıştırmadan dene. Parçaları sabitlemeden avizeyi asma.'),
+  ];
+}
+function showAssembly() {
+  const steps = assemblySteps(state);
+  show(
+    translate('Montaj sırası'),
+    `<ol class="assembly-steps">${steps.map(step => `<li>${step}</li>`).join('')}</ol>
+     <p class="hint">${translate('Bu prototipte yük ve ısı dayanımı fiziksel olarak doğrulanmadı.')}</p>`,
+    `<button id="seeAssembly" class="primary">${icon('layers-3')}${translate('Parçaları göster')}</button>`,
+  );
+  $('seeAssembly').onclick = () => {
+    modal.close();
+    Studio.resetView(true);
+  };
+}
 function controls() {
   const s = state,
     el = $('controls');
@@ -331,7 +355,12 @@ function controls() {
       'fixture',
       'component',
       translate('Bağlantı parçaları'),
-      slider('gap', translate('Üst açıklık')) +
+      check('joints', translate('Gizli montaj geçmeleri')) +
+        (s.joints
+          ? `<div class="field"><p class="hint" id="jointInfo"></p>
+             <button id="assembly" class="outline wide">${icon('layers-3')}${translate('Montaj sırası')}</button></div>`
+          : `<p class="hint">${translate('Çıta kanalları panel kenarlarını alır. Halka uçları ve merkez diski düz birleşir.')}</p>`) +
+        slider('gap', translate('Üst açıklık')) +
         slider('width', translate('Çıta genişliği')) +
         slider('depth', translate('Halka ve çıta derinliği')) +
         slider('ring', translate('Halka yüksekliği')) +
@@ -340,7 +369,9 @@ function controls() {
         slider('fit', translate('Geçme payı')) +
         '<button id="sampleFit" class="outline wide">' +
         icon('download') +
-        `${translate('Geçme testini indir')}</button><p class="hint">${translate('18 mm yüksekliğindeki çıta ve panel örneğiyle geçme payını dene. Duy deliğini kendi duyuna göre ölç. Her iki halka panel sayısı kadar parçaya ayrılır. Halka uçları ve duy yuvası düz yapıştırma yüzeylidir.')}</p>`,
+        `${translate('Geçme testini indir')}</button><p class="hint">${s.joints
+          ? translate('Halka örneğini iki kez bas. Uçları birleştirip çıtayı ortak yuvada, paneli de çıtada dene. Sıkıysa geçme payını artır.')
+          : translate('18 mm yüksekliğindeki çıta ve panel örneğiyle geçme payını dene.')} ${translate('Duy deliğini kendi duyuna göre ölç.')}</p>`,
     ) +
     section(
       'print',
@@ -365,10 +396,20 @@ function controls() {
     (b) => (b.onclick = () => editor(false, Number(b.dataset.panel))),
   );
   function info() {
-    const n = Model.dims(state).sections;
+    const d = Model.dims(state), n = d.sections;
+    if ($('jointInfo')) {
+      const seat = d.seat.toLocaleString(I18n.lang);
+      $('jointInfo').textContent =
+        translate('Halka uçları ve duy kolları kırlangıç kuyruğuyla birleşir. Çıtalar her iki halkaya {0} mm oturur.', seat) +
+        (d.R - d.inner > state.depth + 0.05
+          ? ' ' + translate('Yuva duvarı için halka derinliği içe doğru {0} mm’ye genişletildi.', (d.R - d.inner).toLocaleString(I18n.lang, { maximumFractionDigits: 1 }))
+          : '');
+    }
     $('splitInfo').textContent =
       n > 1
-        ? translate('Her çıta {0} eşit bölüme ayrıldı. Düz uçlardan birleştir.', n)
+        ? state.joints
+          ? translate('Her çıta {0} eşit bölüme ayrıldı. Her ek için bir pim eklendi.', n)
+          : translate('Her çıta {0} eşit bölüme ayrıldı. Düz uçlardan birleştir.', n)
         : translate('Çıtalar tek parça olarak hazırlanacak.');
     if ($('charmInfo'))
       $('charmInfo').textContent =
@@ -469,9 +510,10 @@ function controls() {
     (input) => (input.onchange = () => apply(() => (s[input.dataset.check] = input.checked))),
   );
   $('edit').onclick = () => editor(false, lastPanel);
+  if ($('assembly')) $('assembly').onclick = showAssembly;
   $('sampleFit').onclick = () => {
     download(fflate.zipSync(Model.samples(s)), 'application/zip', translate('Gecme-testi.zip'));
-    toast(translate('Panel ve çıta örnekleri hazır'));
+    toast(s.joints ? translate('Geçme testi hazır. Halka örneğini iki kez bas.') : translate('Panel ve çıta örnekleri hazır'));
   };
   $('pastel').onclick = () =>
     apply(() => {
@@ -740,7 +782,7 @@ $('reset').onclick = () => {
   $('okay').onclick = () => {
     modal.close();
     apply(() => (state = defaults()));
-    Studio.select('', false);
+    Studio.resetView();
   };
 };
 $('rename').onclick = () => {
@@ -853,7 +895,7 @@ $('projectFile').onchange = async (e) => {
   try {
     const s = await loadProject(JSON.parse(await file.text()));
     apply(() => (state = s));
-    Studio.select('', false);
+    Studio.resetView();
     toast(translate('Proje açıldı'));
   } catch {
     toast(translate('Dosya açılamadı. Luma ile kaydedilmiş bir JSON dosyası seç.'));

@@ -12,6 +12,18 @@ Design a chandelier in your browser and export its parts as printable STL files.
 4. Save a JSON project to edit the design later. For printing, select the parts you need and download individual STLs or a ZIP archive.
 5. Open the STLs in your slicer using millimetres. Check the orientation and layer preview before printing the entire set.
 
+## Concealed joints
+
+**Connectors → Concealed joints** is on for new designs. Older projects keep their original flat ends until you enable it. After changing joint settings, export all mating parts with the same settings.
+
+1. Choose **Download fit test**. Print two copies of the ring sample. Slide the ends together from above, seat the post across the seam and test the panel in its groove. Increase **Fit clearance** if tight or decrease it if loose.
+2. Print both rings in their supplied STL orientations with the seats facing up. The dovetails start on the flat bed face. When assembling the top ring, slide the arms into the socket mount from above as you join the ends.
+3. For split posts, slide each 20 mm pin 10 mm into each section. Seat the posts in the bottom ring, slide the panels down the grooves, then flip the top ring and fit it onto the posts.
+
+These joints align the parts. Dry-fit before bonding. The prototype has not been physically tested for load capacity or heat resistance. Do not rely on these joints alone for suspension.
+
+Run `node --test tests/joints.test.cjs` in the project directory to check the geometry.
+
 ## Run locally
 
 The project is a static site. Its scripts, fonts and libraries are included, so no build step is required. With Git and Python 3 installed, run:

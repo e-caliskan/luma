@@ -52,6 +52,14 @@
         <div class="views float" role="group" aria-label="Görünüm">
           <button id="assembled" aria-pressed="true"><i data-lucide="box"></i>3B Görünüm</button>
           <button id="separated" aria-pressed="false"><i data-lucide="layers-3"></i>Parçalar</button>
+          <label class="float projection" title="Kamera görünümü">
+            <i data-lucide="cuboid"></i>
+            <select id="projection" aria-label="Kamera görünümü" autocomplete="off">
+              <option value="perspective" selected>Perspektif</option>
+              <option value="orthographic">Ortogonal</option>
+            </select>
+            <i data-lucide="chevron-down"></i>
+          </label>
         </div>
         <button class="float" id="light" aria-pressed="true" title="Aydınlatmayı değiştir">
           <i data-lucide="lightbulb"></i><span>Işık</span><b class="toggle"></b>
@@ -60,14 +68,35 @@
           <select id="partSelect" aria-label="Parça seç"></select
           ><button class="icon" id="getPart" title="Seçili parçayı indir">
             <i data-lucide="download"></i></button
-          ><button id="showAll" class="icon" title="Tüm parçaları göster"><i data-lucide="x"></i></button>
+          ><button id="exitInspection" class="icon" title="İncelemeyi kapat"><i data-lucide="x"></i></button>
         </div>
-        <canvas id="axis" width="180" height="180" aria-hidden="true"></canvas>
+        <div id="viewCube" hidden>
+          <svg viewBox="-56 -56 112 112" aria-hidden="true"></svg>
+          <label class="cube-menu">
+            <select id="viewDirection" aria-label="Bakış yönü" autocomplete="off">
+              <option value="" disabled selected>Yön seç</option>
+              <option value="front">Ön</option>
+              <option value="back">Arka</option>
+              <option value="left">Sol</option>
+              <option value="right">Sağ</option>
+              <option value="top">Üst</option>
+              <option value="bottom">Alt</option>
+              <option value="iso">İzometrik</option>
+            </select>
+            <i data-lucide="chevron-down"></i>
+          </label>
+        </div>
         <div class="float tools">
           <button class="icon" id="minus" title="Uzaklaştır"><i data-lucide="minus"></i></button>
           <button id="zoom" title="Yakınlaştırmayı sıfırla">100%</button>
           <button class="icon" id="plus" title="Yakınlaştır"><i data-lucide="plus"></i></button>
           <div class="line"></div>
+          <button class="icon" id="pan" title="Pan · Parça seçmeden görünümü kaydır" aria-pressed="false">
+            <i data-lucide="hand"></i>
+          </button>
+          <button class="icon" id="move" title="Görünümü kaydır (sağ tuş veya Shift + sol tuş)" aria-pressed="false">
+            <i data-lucide="move"></i>
+          </button>
           <button class="icon" id="fit" title="Görünümü sıfırla"><i data-lucide="scan"></i></button>
           <button class="icon" id="spin" title="Otomatik döndür" aria-pressed="false">
             <i data-lucide="rotate-3d"></i>
@@ -80,6 +109,19 @@
         <button id="warning" class="float" hidden>
           <i data-lucide="triangle-alert"></i>Baskı alanını kontrol et
         </button>
+        <div id="visibility" class="float" hidden>
+          <button id="visibilityToggle" aria-label="Görünürlük" title="Görünürlük" aria-expanded="true" aria-controls="visibilityBody">
+            <i data-lucide="layers-3"></i><span>Görünürlük</span>
+            <span id="visibleCount" aria-live="polite"></span><i data-lucide="chevron-down"></i>
+          </button>
+          <div id="visibilityBody">
+            <div id="partGroups"></div>
+            <div class="visibility-actions">
+              <button id="showAll">Tümünü göster</button>
+              <button id="hideAll">Tümünü gizle</button>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
     <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
@@ -91,6 +133,7 @@
     <script src="i18n.js"></script>
     <script src="geometry.js"></script>
     <script src="patterns.js"></script>
+    <script src="view-cube.js"></script>
     <script src="preview.js"></script>
     <script src="app.js"></script>
     <script src="export.js"></script>

@@ -1,0 +1,183 @@
+// Run from the project root with node --test tests/joints.test.cjs
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { readFileSync } = require('node:fs');
+const { runInNewContext } = require('node:vm');
+const model = runInNewContext(readFileSync(require.resolve('../geometry.js'), 'utf8') + '\nModel', {
+  earcut: require('../vendor/earcut.min.js'),
+  translate: text => text,
+  TextEncoder,
+});
+const base = {
+  joints: true, count: 6, diameter: 300, width: 15, depth: 14, fit: 0.25, thick: 3, thin: 0.8,
+  ring: 8, arm: 11, bore: 40, gap: 42, height: 160, frame: 5, split: true,
+  bedX: 220, bedY: 220, bedZ: 250, margin: 3, ornaments: true, drops: 2, size: 34, hole: 2, charm: 'star',
+};
+
+// Verify the actual print triangles, including the rotation and Float32 conversion.
+function checkSTL(bytes, flat = false) {
+  const data = new DataView(bytes.buffer);
+  const n = data.getUint32(80, true);
+  assert.equal(data.byteLength, 84 + 50 * n);
+  const edges = new Map(), points = new Map();
+  let bottom = Infinity, volume = 0;
+  for (let i = 0; i < n; i++) {
+    const pos = 84 + 50 * i;
+    const vec = j => [0, 4, 8].map(k => data.getFloat32(pos + 12 * j + k, true));
+    const tri = [vec(1), vec(2), vec(3)];
+    const ids = tri.map(point => {
+      const key = point.join(',');
+      if (!points.has(key)) points.set(key, points.size);
+      bottom = Math.min(bottom, point[2]);
+      return points.get(key);
+    });
+    for (let j = 0; j < 3; j++) {
+      const a = ids[j], b = ids[(j + 1) % 3];
+      const key = Math.min(a, b) * 100000 + Math.max(a, b);
+      if (!edges.has(key)) edges.set(key, a < b ? 1 : -1);
+      else {
+        assert.equal(edges.get(key), a < b ? -1 : 1, 'edge winding / non-manifold');
+        edges.set(key, 0);
+      }
+    }
+    const [p, q, r] = tri;
+    const u = q.map((v, k) => v - p[k]), v = r.map((t, k) => t - p[k]);
+    const cross = u.map((_, k) => u[(k+1)%3] * v[(k+2)%3] - u[(k+2)%3] * v[(k+1)%3]);
+    const area2 = Math.hypot(...cross);
+    assert.ok(area2 > 1e-8, 'degenerate triangle');
+    volume += p.reduce((sum, x, k) => sum + x * cross[k], 0) / 6;
+    // Normalize before checking direction. Roundoff in a long vertical wall
+    // after translation to Float32 bed coordinates scales with triangle area.
+    if (flat && cross[2] / area2 < -0.0001)
+      assert.ok(tri.every(point => point[2] === 0), 'downward surface off bed');
+  }
+  assert.equal(bottom, 0);
+  assert.ok(volume > 0);
+  for (const edge of edges.values()) assert.equal(edge, 0, 'unclosed edge');
+}
+
+test('closed printable joints across supported counts and extreme dimensions', () => {
+  for (const count of [4, 5, 6, 8, 10, 12]) {
+    for (const changes of [
+      {},
+      { diameter: 180, width: 10, depth: 10, thick: 4, fit: 0.6, ring: 4, arm: 6, bore: 12, gap: 110 },
+      { diameter: 180, width: 25, depth: 24, hole: 4, fit: 0.6, ring: 16, arm: 18, bore: 65 },
+      { diameter: 500, width: 10, depth: 10, fit: 0.1, drops: 1, arm: 18, bore: 12 },
+      { diameter: 180, width: 25, depth: 10, ornaments: false, arm: 6, fit: 0.1, height: 320 },
+    ]) {
+      const s = { ...base, count, ...changes };
+      const d = model.dims(s), parts = model.parts(s);
+      assert.equal(parts.filter(p => p.type === 'pin').length, count * (d.sections - 1));
+      assert.ok(d.seatBack - d.inner >= 1.199);
+      for (const type of ['base', 'top', 'hub', 'post', 'pin']) {
+        const p = parts.find(p => p.type === type);
+        if (!p) continue;
+        const geo = model.build(s, p);
+        const flat = type !== 'post' && type !== 'pin';
+        try {
+          checkSTL(model.stl(p, geo), flat);
+        } catch (err) {
+          throw new Error(JSON.stringify({ type, count, ...changes }), { cause: err });
+        }
+        if (type === 'post') {
+          const { lo, hi } = model.bounds(geo);
+          assert.ok(Math.abs(p.y + lo[1] - d.bottom + d.seat) < 0.001);
+          assert.ok(Math.abs(p.y + hi[1] + p.len * (d.sections - 1) - d.top - d.seat) < 0.001);
+          for (let i = 0; i < geo.v.length; i += 3) {
+            const x = geo.v[i], z = geo.v[i + 2];
+            assert.ok(z > d.seatBack && Math.hypot(x, z) <= d.r + d.postHalf + 0.001);
+            assert.ok(Math.abs(Math.atan2(x, z)) < d.seatAngle);
+          }
+        }
+      }
+      if (s.ornaments) {
+        const charms = parts.filter(p => p.type === 'charm');
+        for (const c of charms) {
+          const angle = Math.abs(c.angle - Math.round(c.angle / d.a) * d.a);
+          assert.ok((d.a / 2 - angle - d.seatAngle) * d.r > s.hole / 2 + 1);
+        }
+      }
+    }
+  }
+});
+
+test('test pieces and old flat-ended projects', () => {
+  for (const joints of [true, false]) {
+    const s = { ...base, joints, height: 300 };
+    const files = model.samples(s);
+    assert.equal(Object.keys(files).length, joints ? 4 : 2);
+    for (const [name, bytes] of Object.entries(files)) checkSTL(bytes, name === 'halka-test.stl');
+    if (!joints) {
+      assert.equal(model.dims(s).span, s.height + s.gap);
+      assert.equal(model.parts(s).some(p => p.type === 'pin'), false);
+      assert.equal(model.dims(s).seat, 0);
+    }
+  }
+});
+
+// Compare horizontal slices in assembly coordinates. A contact line is allowed,
+// but occupied intervals must never overlap across a mating pair.
+function slice(s, p, height) {
+  const { v, f } = model.build(s, p);
+  const c = Math.cos(p.angle), t = Math.sin(p.angle);
+  const edges = [];
+  for (let i = 0; i < f.length; i += 3) {
+    const line = [];
+    for (let j = 0; j < 3; j++) {
+      const a = f[i + j] * 3, b = f[i + (j + 1) % 3] * 3;
+      const y = height - p.y;
+      if ((v[a + 1] < y) === (v[b + 1] < y)) continue;
+      const u = (y - v[a + 1]) / (v[b + 1] - v[a + 1]);
+      const x = v[a] + (v[b] - v[a]) * u, z = v[a + 2] + (v[b + 2] - v[a + 2]) * u;
+      line.push([x * c + z * t, z * c - x * t]);
+    }
+    if (line.length) edges.push(line);
+  }
+  assert.ok(edges.length, p.key + ' missing at height ' + height);
+  return edges;
+}
+
+function separate(a, b, label) {
+  const limits = lines => lines.flat().map(p => p[1]);
+  const left = limits(a), right = limits(b);
+  const start = Math.max(Math.min(...left), Math.min(...right));
+  const stop = Math.min(Math.max(...left), Math.max(...right));
+  assert.ok(stop > start, label + ' misaligned');
+  function intervals(edges, z) {
+    const xs = [];
+    for (const [[x1,z1],[x2,z2]] of edges) {
+      if ((z1 < z) !== (z2 < z)) xs.push(x1 + (x2 - x1) * (z - z1) / (z2 - z1));
+    }
+    return xs.sort((a, b) => a - b);
+  }
+  for (let z = start + 0.027; z < stop; z += 0.1) {
+    const x = intervals(a, z), y = intervals(b, z);
+    for (let i = 0; i < x.length; i += 2)
+      for (let j = 0; j < y.length; j += 2)
+        assert.ok(Math.min(x[i+1], y[j+1]) - Math.max(x[i], y[j]) < 0.001, label + ' collision at ' + z);
+  }
+}
+
+test('ring seams, arm sockets, post seats and split pins clear each other', () => {
+  for (const count of [4, 5, 6, 8, 10, 12]) {
+    for (const settings of [{}, { width: 25, depth: 10, arm: 18, fit: 0.1 }, { width: 10, depth: 10, fit: 0.6 }]) {
+      const s = { ...base, diameter: 180, count, height: 300, bore: 12, ...settings };
+      const d = model.dims(s), parts = model.parts(s);
+      const at = (type, id, y) => slice(s, parts.find(p => p.type === type && p.id === id), y);
+      for (const type of ['base', 'top']) {
+        const top = type === 'top', sign = top ? 1 : -1;
+        const y = (top ? d.top : d.bottom) + sign * (s.ring - 0.5);
+        const seam = at(type, 1, y);
+        separate(seam, at(type, 2, y), type + ' dovetail');
+        if (top) separate(seam, at('hub', 0, y), 'hub');
+        const seat = (top ? d.top : d.bottom) + sign * d.seat / 2;
+        const post = at('post', top ? 2 * d.sections : d.sections + 1, seat);
+        separate(at(type, 1, seat), post, type + ' seat right');
+        separate(at(type, 2, seat), post, type + ' seat left');
+      }
+      const y = parts.find(p => p.type === 'pin').y - 1;
+      separate(at('pin', 1, y), at('post', 1, y), 'pin');
+    }
+  }
+});
+

@@ -2,6 +2,7 @@ const Downloads = (() => {
   const folders = {
     panel: '01-Paneller',
     post: '02-Citalar',
+    pin: '02-Citalar',
     top: '03-Ust-halka',
     hub: '04-Duy',
     base: '05-Alt-halka',
@@ -196,7 +197,9 @@ const Downloads = (() => {
       const manifest = [
         'Luma — ' + s.name,
         translate('STL birimi mm. Aynı isim grubundaki numaralar montaj sırasını gösterir.'),
-        translate('Çıta kanalları panel kenarlarını alır. Halka uçları ve merkez diski düz birleşir.'),
+        ...(s.joints
+          ? [translate('Montaj sırası'), ...assemblySteps(s).map((step, i) => (i + 1) + '. ' + step)]
+          : [translate('Çıta kanalları panel kenarlarını alır. Halka uçları ve merkez diski düz birleşir.')]),
         translate('Duy deliği Ø ') + s.bore + translate(' mm. Kablo, ampul, duy ve ipler baskıya dahil değildir.'),
         translate('Bu prototipte yük ve ısı dayanımı fiziksel olarak doğrulanmadı.'),
         '',
