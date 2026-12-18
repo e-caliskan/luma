@@ -667,7 +667,7 @@ const Studio = (() => {
     el.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
     const shortcut = e.button !== 0 || e.shiftKey;
-    dragPan = pointers.size === 2 || shortcut || !!dragTool;
+    dragPan = pointers.size === 2 || shortcut || dragTool === $('move');
     start = pointers.size === 1 && !shortcut && dragTool !== $('pan') ? e : null;
   };
   el.onpointermove = (e) => {

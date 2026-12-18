@@ -46,7 +46,7 @@ const I18n = (() => {
     "Uzaklaştır": "Zoom out",
     "Yakınlaştırmayı sıfırla": "Reset zoom",
     "Yakınlaştır": "Zoom in",
-    "Pan · Parça seçmeden görünümü kaydır": "Pan without selecting parts",
+    "Parça seçmeden modeli döndür": "Rotate the model without selecting parts",
     "Görünümü kaydır (sağ tuş veya Shift + sol tuş)": "Pan view (right drag or Shift + left drag)",
     "Görünümü sıfırla": "Reset view",
     "Otomatik döndür": "Auto-rotate",
