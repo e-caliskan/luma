@@ -1,0 +1,248 @@
+const Downloads = (() => {
+  const folders = {
+    panel: '01-Paneller',
+    post: '02-Citalar',
+    top: '03-Ust-halka',
+    hub: '04-Duy',
+    base: '05-Alt-halka',
+    charm: '06-Susler',
+  };
+  let rows = [];
+  function grid(s, part, rough = false) {
+    if (part.type !== 'panel') return;
+    if (rough) return { width: 49, height: 2, data: new Uint8Array(49 * 8) };
+    const d = Model.dims(s);
+    return Art.map(s, part.id - 1, Math.ceil(d.arc / s.quality) + 1, Math.ceil(s.height / s.quality) + 1);
+  }
+  function check() {
+    const s = state,
+      cache = new Map();
+    rows = Model.parts(s).map((p) => {
+      if (!cache.has(p.kind)) {
+        const geo = Model.build(s, p, grid(s, p, true));
+        cache.set(p.kind, Model.printSize(p, geo));
+      }
+      const size = cache.get(p.kind),
+        [x, y, z] = size;
+      const fit =
+        x <= s.bedX - 2 * s.margin + 0.0001 && y <= s.bedY - 2 * s.margin + 0.0001 && z <= s.bedZ + 0.0001;
+      return { ...p, size, fit };
+    });
+    $('warning').hidden = rows.every((p) => p.fit);
+  }
+  // Only the height field crosses the worker boundary, never the source photo.
+  // A Blob worker also works when index.html is opened directly from disk.
+  function renderPanel() {
+    const model = createModel();
+    self.onmessage = ({ data: { s, p, image } }) => {
+      const result = model.stl(p, model.build(s, p, image));
+      self.postMessage(result, [result.buffer]);
+    };
+  }
+  function bytes(part) {
+    const s = state,
+      local = () => Model.stl(part, Model.build(s, part, grid(s, part)));
+    if (part.type !== 'panel' || !window.Worker) return local();
+    const image = grid(s, part);
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(
+        new Blob([createModel.toString(), '\n(', renderPanel.toString(), ')()'], { type: 'text/javascript' }),
+      );
+      let worker;
+      function cleanup() {
+        worker?.terminate();
+        URL.revokeObjectURL(url);
+      }
+      function fallback() {
+        cleanup();
+        try {
+          resolve(local());
+        } catch (err) {
+          reject(err);
+        }
+      }
+      try {
+        worker = new Worker(url);
+        worker.onmessage = (e) => {
+          cleanup();
+          resolve(e.data);
+        };
+        worker.onerror = (e) => {
+          e.preventDefault();
+          fallback();
+        };
+        worker.postMessage({ s: { ...s, pattern: null, panels: null }, p: part, image }, [image.data.buffer]);
+      } catch {
+        fallback();
+      }
+    });
+  }
+  async function one(key) {
+    const p = rows.find((x) => x.key === key);
+    if (!p) return;
+    try {
+      download(await bytes(p), 'model/stl', p.file);
+      toast(p.name + (p.fit ? translate(' hazır') : translate(' mevcut baskı alanına sığmıyor')));
+    } catch {
+      toast(translate('STL üretilemedi. Çözünürlüğü düşürüp tekrar dene.'));
+    }
+  }
+  function showParts() {
+    const s = state,
+      warn = rows.filter((p) => !p.fit);
+    const groups = new Map();
+    for (const p of rows) {
+      const k = p.type === 'panel' ? p.key : p.kind;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(p);
+    }
+    const html = Array.from(groups.values())
+      .map((group) => {
+        const p = group[0];
+        return `<div class="part-row">
+        <input type="checkbox" aria-label="${translate('{0} grubunu seç', p.name)}" data-keys="${group.map((x) => x.key).join(',')}" checked>
+        <div class="space"><strong>${p.name.replace(/ \d+$/, group.length > 1 ? '' : ' ' + Model.pad(p.id))}${group.length > 1 ? ' × ' + group.length : ''}</strong>
+        <div class="hint ${p.fit ? '' : 'bad'}">${p.size.map((n) => +n.toFixed(1)).join(' × ')} mm${p.fit ? '' : ' · ' + translate('Sığmıyor')}</div></div>
+        <button class="icon" data-view="${p.key}" title="${translate('Parçayı incele')}">${icon('eye')}</button>
+        <button class="icon" data-one="${p.key}" title="${translate('Bir adet STL indir')}">${icon('download')}</button>
+      </div>`;
+      })
+      .join('');
+    const note = warn.length
+      ? translate('{0} parça baskı alanını aşıyor. Ölçüleri küçült, panel sayısını artır veya baskı alanını kontrol et.', warn.length)
+      : translate('Tüm parçalar seçili baskı alanına sığıyor.');
+    show(
+      translate('STL indir'),
+      `<div class="notice ${warn.length ? '' : 'ok'}">${note}</div>
+      <div class="hint">${translate('Baskı alanı')} ${s.bedX} × ${s.bedY} × ${s.bedZ} mm · ${translate('Kenar payı')} ${s.margin} mm<br>${translate('Her parça ayrı bir STL dosyasıdır. Renkler ve askı ipleri STL’ye dahil edilmez.')}</div>
+      <div class="print-level">${selectBox('quality', translate('STL çözünürlüğü'), printLevels)}
+      <p class="hint">${translate('Önizleme kalitesi STL dosyalarını etkilemez.')}</p></div>
+      <div class="export-summary"><strong>${translate('{0} parça', rows.length)}</strong><button class="outline" id="all">${translate('Seçimi kaldır')}</button></div>
+      ${html}<br><p class="hint">${translate('Ölçüler baskı yönünde X × Y × Z olarak gösterilir. Her satırdaki indirme düğmesi tek örnek verir. ZIP, seçilen adetlerin tamamını ve fotoğraflı proje dosyanı içerir.')}</p>
+      <br><p class="hint">${translate('Prototip modeldir. Duy ve askı bağlantıları için fiziksel uyum, yük ve ısı dayanımı doğrulanmadı.')}</p>`,
+      `<span class="hint" id="total"></span><button class="primary" id="zip">${icon('archive')}${translate('ZIP indir')}</button>`,
+      'exports',
+    );
+    const boxes = [...modal.querySelectorAll('[data-keys]')];
+    modal.querySelector('[data-select="quality"]').onchange = (e) => {
+      mark();
+      s.quality = Number(e.target.value);
+      document.querySelector('#controls [data-select="quality"]').value = s.quality;
+      $('undo').disabled = false;
+      $('redo').disabled = true;
+      persist();
+      count();
+    };
+    function chosen() {
+      const keys = new Set(boxes.filter((x) => x.checked).flatMap((x) => x.dataset.keys.split(',')));
+      return rows.filter((p) => keys.has(p.key));
+    }
+    function count() {
+      const list = chosen(),
+        d = Model.dims(s);
+      const size =
+        (list.filter((p) => p.type === 'panel').length *
+          (Math.ceil(d.arc / s.quality) + 1) *
+          (Math.ceil(s.height / s.quality) + 3) *
+          100) /
+        1e6;
+      $('total').textContent =
+        translate('{0} parça seçildi', list.length) + (size >= 1 ? ' · ~' + Math.ceil(size) + ' MB STL' : '');
+      $('zip').disabled = !list.length;
+      $('all').textContent = list.length === rows.length ? translate('Seçimi kaldır') : translate('Tümünü seç');
+    }
+    modal.querySelectorAll('[data-one]').forEach((b) => (b.onclick = () => one(b.dataset.one)));
+    modal.querySelectorAll('[data-view]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          modal.close();
+          Studio.select(b.dataset.view);
+        }),
+    );
+    boxes.forEach((b) => (b.onchange = count));
+    $('all').onclick = () => {
+      const checked = chosen().length !== rows.length;
+      boxes.forEach((x) => (x.checked = checked));
+      count();
+    };
+    $('zip').onclick = () => archive(chosen());
+    count();
+  }
+  async function archive(selected) {
+    const s = state;
+    show(
+      translate('STL dosyaları hazırlanıyor'),
+      `<progress max="${selected.length}" value="0"></progress><p class="hint" id="progress"></p>`,
+      `<button data-cancel class="outline">${translate('İptal')}</button>`,
+    );
+    const label = $('progress'),
+      progress = modal.querySelector('progress'),
+      chunks = [];
+    const active = () => modal.open && label.isConnected;
+    try {
+      const zip = new fflate.Zip((err, data) => {
+        if (err) throw err;
+        chunks.push(data);
+      });
+      async function add(path, data) {
+        const stream = new fflate.ZipDeflate(path, { level: 1 });
+        zip.add(stream);
+        const size = 2 ** 21;
+        for (let start = 0; start < data.length && active(); start += size) {
+          stream.push(data.subarray(start, start + size), start + size >= data.length);
+          if (start + size < data.length) await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+      }
+      const manifest = [
+        'Luma — ' + s.name,
+        translate('STL birimi mm. Aynı isim grubundaki numaralar montaj sırasını gösterir.'),
+        translate('Çıta kanalları panel kenarlarını alır. Halka uçları ve merkez diski düz birleşir.'),
+        translate('Duy deliği Ø ') + s.bore + translate(' mm. Kablo, ampul, duy ve ipler baskıya dahil değildir.'),
+        translate('Bu prototipte yük ve ısı dayanımı fiziksel olarak doğrulanmadı.'),
+        '',
+      ];
+      for (const [i, p] of selected.entries()) {
+        label.textContent = i + 1 + ' / ' + selected.length + ' · ' + p.name;
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        if (!active()) return;
+        const path = translate(folders[p.type]) + '/' + p.file;
+        await add(path, await bytes(p));
+        if (!active()) return;
+        manifest.push(
+          path +
+            '   ' +
+            p.size.map((v) => +v.toFixed(1)).join(' × ') +
+            ' mm' +
+            (p.fit ? '' : translate('   [Baskı alanını aşıyor]')),
+        );
+        progress.value = i + 1;
+      }
+      await add(translate('Proje.json'), fflate.strToU8(JSON.stringify({ luma: 1, project: s })));
+      await add(translate('Parca-listesi.txt'), fflate.strToU8(manifest.join('\r\n')));
+      if (!active()) return;
+      zip.end();
+      download(new Blob(chunks), 'application/zip', filename() + '.zip');
+      modal.close();
+      toast(translate('{0} STL dosyası ZIP olarak hazır', selected.length));
+    } catch (err) {
+      console.error(err);
+      show(
+        translate('İndirme tamamlanamadı'),
+        `<p>${translate('STL çözünürlüğünü düşür veya daha az parça seçip tekrar dene.')}</p>`,
+        `<button data-cancel class="outline">${translate('Kapat')}</button>`,
+      );
+    }
+  }
+  $('export').onclick = $('warning').onclick = showParts;
+  return {
+    one,
+    check,
+    updateLabels() {
+      const parts = Model.parts(state);
+      rows.forEach((row, i) => {
+        row.name = parts[i].name;
+        row.file = parts[i].file;
+      });
+    },
+  };
+})();
