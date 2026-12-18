@@ -16,6 +16,14 @@
         <span id="title">Ay Işığı</span><i data-lucide="pencil"></i>
       </button>
       <div class="space"></div>
+      <label class="language" title="Dil">
+        <i data-lucide="languages"></i><span id="languageCode" aria-hidden="true"></span>
+        <select id="language" aria-label="Dil">
+          <option value="auto">Otomatik</option>
+          <option value="tr" lang="tr">Türkçe</option>
+          <option value="en" lang="en">English</option>
+        </select>
+      </label>
       <div class="history">
         <button class="icon" id="undo" title="Geri al (Ctrl+Z)" disabled><i data-lucide="undo-2"></i></button>
         <button class="icon" id="redo" title="Yinele (Ctrl+Y)" disabled><i data-lucide="redo-2"></i></button>
@@ -33,14 +41,6 @@
         <div class="aside-title">
           <h1>Tasarım ayarları</h1>
           <div class="space"></div>
-          <label class="language" title="Dil">
-            <i data-lucide="languages"></i><span id="languageCode" aria-hidden="true"></span>
-            <select id="language" aria-label="Dil">
-              <option value="auto">Otomatik</option>
-              <option value="tr" lang="tr">Türkçe</option>
-              <option value="en" lang="en">English</option>
-            </select>
-          </label>
           <button class="icon" title="Ayarları sıfırla" id="reset"><i data-lucide="rotate-ccw"></i></button>
         </div>
         <div id="controls"></div>

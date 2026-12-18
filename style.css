@@ -218,7 +218,7 @@ h2 {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-right: 4px;
+  flex-shrink: 0;
   padding: 7px;
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -1241,6 +1241,9 @@ progress {
   }
 }
 @media (max-width: 500px) {
+  .language svg {
+    display: none;
+  }
   .brand {
     font-size: 0;
     gap: 0;
@@ -1261,13 +1264,15 @@ progress {
     flex-wrap: wrap;
   }
 }
-@media (max-width: 370px) {
+@media (max-width: 420px) {
   header {
     padding: 0 5px;
   }
   #export svg {
     display: none;
   }
+}
+@media (max-width: 370px) {
   .history {
     display: none;
   }
