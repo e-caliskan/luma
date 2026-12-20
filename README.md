@@ -45,7 +45,9 @@ The preview intersects the STL geometry at the midpoint of each layer. The last 
 
 Select an inner or outer post under **Visibility → Posts**. **Get both halves** downloads the matching pair of STLs in a ZIP. The adjacent download icon saves just the selected half. The full project archive includes every pair under `02-Posts`.
 
-1. Print both halves horizontally in their STL orientations with the flat backs on the bed. Tabs and pockets face up. The chamfers along the long edges are 30° from the vertical print axis and 60° from the bed. Start with the short samples from **Connectors → Download fit test**.
+Under **Connectors → Post edges**, choose **Chamfer (30°)** or **Round** for the long edges. Chamfer height defaults to 1.6 mm. The angle is measured from the vertical print axis. For rounded edges, enter the diameter. For example, Ø 4 mm gives a 2 mm radius. Fully rounded edges may need support on the first layers. Enable **30° base chamfer** to join the arc to a straight slope near the bed. If the post profile limits the cut, the applied dimensions for both halves appear below the setting.
+
+1. Print both halves horizontally in their STL orientations with the flat backs on the bed. Tabs and pockets face up. Start with the short samples from **Connectors → Download fit test**.
 2. Dry-fit the inner tabs into the outer pockets. Check that the ends are flush and a panel slides freely into each side groove. Adjust **Fit clearance** and regenerate both halves if needed.
 3. Separate the halves and apply a thin layer of adhesive to the flat mating surfaces. Keep glue out of the grooves and pin recesses. Press together and keep the ends aligned until the adhesive sets.
 

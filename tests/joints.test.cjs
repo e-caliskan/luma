@@ -108,6 +108,57 @@ test('closed printable joints across supported counts and extreme dimensions', (
   }
 });
 
+test('post corner controls preserve flat backs, arc diameters and optional 30° ramps in STL', () => {
+  for (const options of [
+    { chamferHeight: 0.7 },
+    { postEdge: 'radius', edgeDiameter: 3.2 },
+    { postEdge: 'radius', edgeDiameter: 4, radiusRamp: true, height: 300 },
+    { postEdge: 'radius', edgeDiameter: 0.2, diameter: 500, joints: false },
+    { postEdge: 'radius', edgeDiameter: 12, diameter: 180, width: 25, depth: 10, thick: 4, fit: 0.6, height: 300 },
+    { postEdge: 'radius', edgeDiameter: 12, width: 10, depth: 24, radiusRamp: true },
+  ]) {
+    const s = { ...base, ...options }, samples = model.samples(s);
+    for (const part of model.parts(s).filter(p => p.type === 'post' && p.id === 1)) {
+      const geo = model.build(s, part), [length, width] = model.printSize(part, geo);
+      const full = model.stl(part, geo);
+      const sample = samples[part.side < 0 ? 'cita-ic-test.stl' : 'cita-dis-test.stl'];
+      const { rise } = model.postEdge(s, model.dims(s), part.side);
+      const rounded = s.postEdge === 'radius';
+      if (s.edgeDiameter === 12) assert.ok(rise < 6);
+      else assert.equal(rise, rounded ? s.edgeDiameter / 2 : s.chamferHeight);
+      for (const bytes of [full, sample]) {
+        const area = checkSTL(bytes, { flat: !rounded, post: !rounded });
+        if (bytes === full) assert.ok(area >= length * width * 0.5999);
+        // Read the two corners at the X=0 end of the printed part.
+        const data = new DataView(bytes.buffer), edges = [new Map(), new Map()];
+        for (let off = 84; off < bytes.length; off += 50) {
+          for (let j = 1; j <= 3; j++) {
+            const pos = off + j * 12;
+            const x = data.getFloat32(pos, true), y = data.getFloat32(pos + 4, true), z = data.getFloat32(pos + 8, true);
+            if (x === 0 && z <= rise + 0.00005)
+              edges[Number(y > width / 2)].set(z, Math.min(y, width - y));
+          }
+        }
+        for (const edge of edges) {
+          const points = [...edge].sort(([a], [b]) => a - b);
+          assert.equal(points[0][0], 0);
+          assert.ok(Math.abs(points.at(-1)[0] - rise) < 0.00005);
+          assert.ok(Math.abs(points.at(-1)[1]) < 0.00005);
+          if (!rounded || s.radiusRamp) {
+            const [[, inset], [z, next]] = points;
+            assert.ok(Math.abs(inset - next - z * Math.tan(Math.PI / 6)) < 0.00005);
+          }
+          if (rounded) {
+            assert.ok(points.length >= 7);
+            for (const [z, inset] of points.slice(s.radiusRamp ? 1 : 0))
+              assert.ok(Math.abs(Math.hypot(rise - z, rise - inset) - rise) < 0.00005);
+          }
+        }
+      }
+    }
+  }
+});
+
 test('calibration STL is closed and upright with ten 10 mm strips from 0.4 to 4 mm', () => {
   const bytes = model.calibration();
   checkSTL(bytes);

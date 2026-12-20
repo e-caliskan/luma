@@ -37,6 +37,10 @@ const defaults = () => ({
   gap: 42,
   depth: 14,
   width: 15,
+  postEdge: 'chamfer',
+  chamferHeight: 1.6,
+  edgeDiameter: 3.2,
+  radiusRamp: false,
   fit: 0.25,
   joints: true,
   thin: 0.8,
@@ -79,6 +83,8 @@ const limits = {
   gap: [15, 110, 1],
   depth: [10, 24, 1],
   width: [10, 25, 1],
+  chamferHeight: [0.1, 6, 0.1],
+  edgeDiameter: [0.2, 12, 0.1],
   fit: [0.1, 0.6, 0.05],
   thin: [0.4, 1.6, 0.1],
   thick: [1.8, 4, 0.1],
@@ -102,6 +108,7 @@ const limits = {
   y: [-100, 100, 1],
 };
 const counts = [4, 5, 6, 8, 10, 12];
+const postEdges = { chamfer: 'Pah (30°)', radius: 'Radyüs' };
 const previewLevels = { fast: 'Hızlı', balanced: 'Dengeli', high: 'Yüksek' };
 const printLevels = { 1: 'Taslak · 1 mm', 0.5: 'Normal · 0,5 mm', 0.25: 'İnce · 0,25 mm' };
 let lastPanel = 0;
@@ -376,6 +383,12 @@ function controls() {
         slider('gap', translate('Üst açıklık')) +
         slider('width', translate('Çıta genişliği')) +
         slider('depth', translate('Halka ve çıta derinliği')) +
+        selectBox('postEdge', translate('Çıta kenarları'), postEdges) +
+        (s.postEdge === 'radius'
+          ? slider('edgeDiameter', translate('Radyüs çapı (Ø)')) +
+            check('radiusRamp', translate('30° taban pahı'))
+          : slider('chamferHeight', translate('Pah yüksekliği'))) +
+        '<p class="hint" id="edgeInfo" aria-live="polite"></p>' +
         slider('ring', translate('Halka yüksekliği')) +
         slider('arm', translate('Kol genişliği')) +
         slider('bore', translate('Duy deliği çapı')) +
@@ -411,6 +424,22 @@ function controls() {
   );
   function info() {
     const d = Model.dims(state), n = d.sections;
+    const inner = Model.postEdge(state, d, -1), outer = Model.postEdge(state, d, 1);
+    const mm = value => value.toLocaleString(I18n.lang, { maximumFractionDigits: 2 });
+    const edgeNotes = [];
+    if (inner.rounded) {
+      edgeNotes.push(translate('Yarıçap R = {0} mm.', mm(inner.requested)));
+      edgeNotes.push(state.radiusRamp
+        ? translate('Yay, tabladan 30° pahla başlar. Açı dikey eksenden ölçülür.')
+        : translate('Tam yuvarlatma ilk katmanlarda destek gerektirebilir.'));
+    } else edgeNotes.push(translate('Pah açısı dikey baskı eksenine göre 30°’dir.'));
+    if (Math.min(inner.rise, outer.rise) < inner.requested) {
+      edgeNotes.push(translate(inner.rounded
+        ? 'Uygulanan yarıçap içte {0} mm, dışta {1} mm. Ölçü çıta kesitine göre sınırlandı.'
+        : 'Uygulanan pah yüksekliği içte {0} mm, dışta {1} mm. Ölçü çıta kesitine göre sınırlandı.',
+        mm(inner.rise), mm(outer.rise)));
+    }
+    $('edgeInfo').textContent = edgeNotes.join(' ');
     if (state.joints) {
       const seat = d.seat.toLocaleString(I18n.lang);
       $('jointInfo').textContent =
@@ -870,8 +899,13 @@ function validate(data) {
     s.filament = { name: name.trim(), reference, readings: [...readings] };
   }
   if (Object.hasOwn(previewLevels, p.preview)) s.preview = p.preview;
+  if (p.postEdge !== undefined) {
+    require(typeof p.postEdge === 'string' && Object.hasOwn(postEdges, p.postEdge));
+    s.postEdge = p.postEdge;
+  }
   for (const key of Object.keys(s)) {
     if (Object.hasOwn(limits, key)) {
+      if ((key === 'chamferHeight' || key === 'edgeDiameter') && !Object.hasOwn(p, key)) continue;
       require(Number.isFinite(p[key]));
       s[key] = clamp(key, p[key]);
     }

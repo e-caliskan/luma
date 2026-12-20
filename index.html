@@ -49,7 +49,7 @@
         <div id="floor"></div>
         <div id="view"></div>
         <div id="lithoProbe" role="status" hidden></div>
-        <div id="measures" hidden></div>
+        <div id="measures" role="status" hidden></div>
         <div class="views float" role="group" aria-label="Görünüm">
           <button id="assembled" aria-pressed="true"><i data-lucide="box"></i>3B Görünüm</button>
           <button id="separated" aria-pressed="false"><i data-lucide="layers-3"></i>Parçalar</button>
@@ -168,7 +168,7 @@
           <button class="icon" id="spin" title="Otomatik döndür" aria-pressed="false">
             <i data-lucide="rotate-3d"></i>
           </button>
-          <button class="icon" id="ruler" title="Ölçüleri göster" aria-pressed="false">
+          <button class="icon" id="ruler" title="Ölçüleri göster" aria-controls="measures" aria-pressed="false">
             <i data-lucide="ruler"></i>
           </button>
         </div>
