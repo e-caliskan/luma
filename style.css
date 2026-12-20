@@ -1914,6 +1914,100 @@ progress {
   #sliceOptions > div { font-size: 10px; }
   #sliceOptions { gap: 0; }
 }
+#photoCorrection {
+  display: grid;
+  gap: 9px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.profile-summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #007567;
+  overflow-wrap: anywhere;
+}
+.profile-summary svg { width: 15px; }
+.calibration .modal-body {
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+}
+.test-strip, .profile-files, .profile-fields {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.test-strip {
+  background: #fff4ee;
+  padding: 16px;
+  border-radius: 12px;
+}
+.test-strip p { color: #6e5a50; }
+.step-illustration {
+  flex: 0 0 102px;
+  height: 44px;
+  display: flex;
+  align-items: end;
+  gap: 1px;
+}
+.step-illustration b {
+  flex: 1;
+  background: var(--accent);
+  border-radius: 2px 2px 0 0;
+}
+.calibration button { font-size: 13px; }
+.profile-files { justify-content: flex-end; gap: 2px; }
+.profile-files button { min-height: 32px; padding: 0 9px; color: #525864; }
+.profile-files svg { width: 16px; }
+.calibration label {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+.profile-fields label { flex: 1; }
+.profile-fields label:first-child { flex: 2; }
+.calibration input {
+  border: 1px solid var(--edge);
+  padding: 9px 10px;
+  border-radius: 8px;
+  min-width: 0;
+  width: 100%;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.calibration input[aria-invalid] { border-color: #c33c26; }
+.calibration h3 { margin: 6px 0 -7px; font-size: 15px; }
+.readings {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px 10px;
+}
+.reading output {
+  font-size: 11px;
+  min-height: 21px;
+  color: #177369;
+  padding-top: 4px;
+  background: linear-gradient(90deg, #289987 var(--transmission, 0%), #efefef 0) top/100% 3px no-repeat;
+}
+#profileStatus { font-weight: 600; color: #007567; }
+#profileStatus:empty { display: none; }
+#profileStatus.error, .calibration .remove-profile { color: #b83422; }
+.calibration .remove-profile { margin-right: auto; padding: 0 5px; }
+@media (max-width: 610px) {
+  .test-strip { flex-wrap: wrap; padding: 12px; gap: 9px; }
+  .step-illustration { flex-basis: 64px; height: 32px; }
+  .test-strip > div:nth-child(2) { flex: 1; }
+  .test-strip button { width: 100%; }
+  .readings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-fields label:first-child { flex: 1; }
+  .profile-fields { align-items: end; }
+  .calibration footer { padding: 10px; gap: 5px; flex-wrap: wrap; }
+  .calibration footer button { padding: 0 9px; font-size: 12px; }
+}
 /* Individual panel picker and photo workspace */
 .panel-strip {
   display: grid;

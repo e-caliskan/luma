@@ -19,6 +19,8 @@ const pattern = () => ({
   theme: 'sky',
   brightness: 0,
   contrast: 1,
+  gamma: 1,
+  smoothing: 0,
   zoom: 1,
   x: 0,
   y: 0,
@@ -39,6 +41,7 @@ const defaults = () => ({
   joints: true,
   thin: 0.8,
   thick: 3,
+  filament: null,
   frame: 5,
   ring: 8,
   arm: 11,
@@ -92,6 +95,8 @@ const limits = {
   margin: [0, 15, 1],
   brightness: [-100, 100, 1],
   contrast: [0.25, 2.5, 0.05],
+  gamma: [0.4, 2.5, 0.05],
+  smoothing: [0, 100, 5],
   zoom: [1, 4, 0.05],
   x: [-100, 100, 1],
   y: [-100, 100, 1],
@@ -326,7 +331,9 @@ function controls() {
       tiles(custom ? '' : s.pattern.theme) +
         panelStrip(s) +
         `<button class="outline wide" id="edit">${icon('sliders-horizontal')}${translate('Panelleri düzenle')}</button>` +
-        selectBox('preview', translate('Önizleme kalitesi'), previewLevels),
+        selectBox('preview', translate('Önizleme kalitesi'), previewLevels) +
+        `<button class="outline wide" id="calibrate">${icon('chart-spline')}${translate('Filament kalibrasyonu')}</button>` +
+        (s.filament ? `<span class="profile-summary">${icon('check')}${esc(s.filament.name)}</span>` : ''),
     ) +
     section(
       'colors',
@@ -392,6 +399,7 @@ function controls() {
   lucide.createIcons();
   thumbs(el);
   paintStrip(el, s);
+  $('calibrate').onclick = openCalibration;
   el.querySelectorAll('[data-panel]').forEach(
     (b) => (b.onclick = () => editor(false, Number(b.dataset.panel))),
   );
@@ -665,7 +673,11 @@ function editor(upload, initial = 0, theme) {
     );
     controlsEl.innerHTML = `${tiles(p.theme, true)}
       ${hasPhoto ? slider('zoom', translate('Yakınlaştırma'), '×', p) + slider('x', translate('Yatay konum'), '%', p) + slider('y', translate('Dikey konum'), '%', p) : ''}
-      ${slider('brightness', translate('Parlaklık'), '', p)}${slider('contrast', translate('Kontrast'), '×', p)}${check('invert', translate('Tonları ters çevir'), p)}
+      ${slider('brightness', translate('Parlaklık'), '', p)}${slider('contrast', translate('Kontrast'), '×', p)}
+      ${hasPhoto ? slider('gamma', translate('Gamma'), '', p) +
+        slider('smoothing', translate('Akıllı yumuşatma'), '%', p) +
+        `<p class="hint">${translate('Gamma arttıkça orta tonlar açılır. Yumuşatma, belirgin kenarları koruyarak kabartmadaki küçük farkları azaltır.')}</p>` : ''}
+      ${check('invert', translate('Tonları ters çevir'), p)}
       <label class="text">${translate('Panel yazısı')}<input id="inscription" type="text" maxlength="40" placeholder="${translate('İsim veya kısa bir mesaj')}" value="${esc(p.text)}"></label>
       ${selectBox('font', translate('Yazı tipi'), fonts, p)}
       <button class="outline wide" id="inherit" ${draft.panels[index] ? '' : 'hidden'}>${translate('Ortak desene dön')}</button>`;
@@ -771,6 +783,27 @@ function editor(upload, initial = 0, theme) {
   choose(index, '', theme);
   if (upload) input.click();
 }
+// These two controls edit the selected photo, unlike preview-only light settings.
+for (const input of $('photoCorrection').querySelectorAll('[data-tone]')) {
+  let sliding = false;
+  input.oninput = () => {
+    const index = Studio.photoIndex;
+    if (index < 0 || Art.options(state, index).theme !== 'photo') return;
+    if (!sliding) mark();
+    sliding = true;
+    const photo = state.panels[index] ??= clone(state.pattern);
+    photo[input.dataset.tone] = clamp(input.dataset.tone, input.value);
+    clearTimeout(timer);
+    timer = setTimeout(refresh, 110);
+  };
+  input.onchange = () => {
+    if (!sliding) return;
+    sliding = false;
+    clearTimeout(timer);
+    paintStrip($('controls'), state, Studio.photoIndex);
+    refresh();
+  };
+}
 $('undo').onclick = () => historyStep(true);
 $('redo').onclick = () => historyStep(false);
 $('reset').onclick = () => {
@@ -825,6 +858,11 @@ function validate(data) {
   }
   require(data?.luma === 1 && p && typeof p.name === 'string' && p.name.trim() && p.name.length <= 60);
   const s = defaults();
+  if (p.filament != null) {
+    require(Tones.valid(p.filament));
+    const { name, reference, readings } = p.filament;
+    s.filament = { name: name.trim(), reference, readings: [...readings] };
+  }
   if (Object.hasOwn(previewLevels, p.preview)) s.preview = p.preview;
   for (const key of Object.keys(s)) {
     if (Object.hasOwn(limits, key)) {
@@ -864,7 +902,8 @@ function validate(data) {
     require(
       o && Object.hasOwn(Art.themes, o.theme) && Object.hasOwn(fonts, o.font) && typeof o.text === 'string',
     );
-    for (const k of ['brightness', 'contrast', 'zoom', 'x', 'y']) {
+    for (const k of ['brightness', 'contrast', 'zoom', 'x', 'y', 'gamma', 'smoothing']) {
+      if ((k === 'gamma' || k === 'smoothing') && !Object.hasOwn(o, k)) continue;
       require(Number.isFinite(o[k]));
       v[k] = clamp(k, o[k]);
     }

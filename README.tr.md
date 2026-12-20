@@ -18,7 +18,22 @@ Sağ üstte **Litofan** seçeneğini açın. **Görünürlük → Paneller** alt
 
 Tek panelde kabartmaya tıkladığınızda duvar kalınlığını, ışık kaynağının merkezinden gelen ışının plastik içinde aldığı yolu ve bu ışının tahmini geçirgenliğini görürsünüz. Eğik ışınlarda kalınlık ve yol farklı olabilir. Simülasyon, ampulün üç noktasından gelen ışınların plastik içindeki yollarını hesaplar. Tek panelde ve ayrılmış parçalarda ışık panelin arkasında ortalanır. Birleşik görünümde avizedeki ampulün konumu kullanılır.
 
-Litofan ayarlarından ışık şiddetini, rengini ve filament opaklığını değiştirin. Yüzdeler varsayılan ayara göredir. Işık kaybı yaklaşık olarak hesaplanır. Model, belirli bir filament için kalibre edilmemiştir ve baskı katmanlarındaki saçılmayı hesaba katmaz. Simülasyon ayarları STL ve proje dosyasını değiştirmez.
+Litofan ayarlarında ışık şiddeti, renk ve filament opaklığı yalnızca önizlemeyi etkiler. Opaklığı %100’de bıraktığınızda simülasyon, etkin profilin ölçümlerini veya profil yoksa varsayılan ışık kaybı modelini kullanır. 4 mm’den uzun ışık yollarında son iki ölçümden tahmin yapılır. Baskı katmanlarındaki saçılma modellenmez.
+
+## Fotoğraftaki ton geçişlerini düzenleme
+
+**Panel desenleri → Panelleri düzenle** bölümünde fotoğrafı seçin. Tek fotoğraf panelini incelerken **Litofan ayarları → Fotoğraf ve STL** altında aynı ayarlara ulaşabilirsiniz. Değişiklikler seçili panelin kabartmasına, katman kesitlerine ve STL dosyasına yansır.
+
+- **Gamma** orta tonların kalınlığını değiştirir. 1,00’ın üzerinde orta tonlar incelip daha çok ışık geçirir. Siyah ve beyazın kalınlık sınırları korunur.
+- **Akıllı yumuşatma** komşu yüzeylerdeki küçük kalınlık farklarını azaltırken belirgin kenarları korur. Ayrıntı kaybını kontrol etmek için düşük bir değerle başlayın.
+
+Eski projeler gamma 1,00 ve yumuşatma %0 ile açılır. Profil uygulanmadığı sürece bu değerler mevcut geometriyi korur.
+
+## Filament kalibrasyonu
+
+1. **Panel desenleri → Filament kalibrasyonu → Test parçasını indir** yoluyla STL’yi alın. 100 × 4 × 20 mm boyutundaki parçayı panelle aynı filament ve dilimleyici ayarlarını kullanarak dik basın. Her biri 10 mm genişliğindeki on basamağın kalınlıkları 0,4 mm’den 4,0 mm’ye çıkar.
+2. Işığı ve sensörü sabitleyin, çevreden gelen ışığı engelleyin. Önce parça olmadan ölçün. Ardından parçayı kaydırarak her basamağın ortasından geçen ışığı ölçün. Aynı birimi kullanın. Yüzde giriyorsanız parçasız ölçüme 100 yazın. Değerlerin tümü pozitif olmalı ve kalınlık arttıkça azalmalıdır.
+3. Profile ad verip **Profili uygula** düğmesine basın. Luma tüm panellerde ölçülen geçirgenliğe göre gri tonları seçtiğiniz kalınlık sınırları arasında yeniden dağıtır. Profil projeyle birlikte kaydedilir. Başka bir projede kullanmak için **Profili indir** ve **Profil aç** düğmelerini kullanın. **Profili kaldır** varsayılan hesaba döner.
 
 ## Fotoğraf panelini katman katman inceleme
 
@@ -57,5 +72,7 @@ WebGL destekli bir tarayıcıda [localhost:8000](http://localhost:8000/) adresin
 | `index.html`, `style.css` | Arayüz ve sayfa düzeni |
 | `app.js`, `i18n.js` | Proje ayarları, Türkçe ve İngilizce metinler |
 | `geometry.js`, `patterns.js` | Parça geometrisi ve yüzey desenleri |
+| `tones.js`, `calibration.js` | Ton düzeltme, yumuşatma ve filament profili |
+| `lithophane.js`, `slicer.js` | Işık geçirgenliği ve katman kesitleri |
 | `preview.js`, `export.js` | 3D önizleme, STL ve ZIP çıktıları |
 | `vendor/` | Kütüphaneler ve lisansları |

@@ -76,10 +76,17 @@ const Lithophane = (() => {
       gl_Position = projectionMatrix * eye;
     }`;
   const fragmentShader = `
-    uniform float power, attenuation, sourceY, offsetY;
+    uniform float power, opacityScale, sourceY, offsetY;
+    uniform float lossTable[11];
     uniform vec3 tint;
     varying vec4 lengths;
     varying vec3 localPos, viewPos;
+    float transmit(float mm) {
+      float x = mm / 0.4;
+      int j = int(min(9.0, floor(x)));
+      float loss = mix(lossTable[j], lossTable[j + 1], x - float(j));
+      return exp(-opacityScale * loss);
+    }
     void main() {
       // A geometric face normal, including the side walls and the smooth back.
       vec3 n = normalize(cross(dFdx(viewPos), dFdy(viewPos)));
@@ -91,8 +98,7 @@ const Lithophane = (() => {
         vec3 dy = vec3(localPos.y - sourceY) + vec3(offsetY, 0.0, -offsetY);
         vec3 inv = inversesqrt(vec3(r*r) + dy*dy);
         vec3 flux = power * (140.0 * 140.0) * r * inv * inv * inv;
-        // Beer-Lambert loss for the three paths through the solid, in mm.
-        vec3 transmission = exp(-attenuation * lengths.xyz);
+        vec3 transmission = vec3(transmit(lengths.x), transmit(lengths.y), transmit(lengths.z));
         if (lengths.w < 0.001) transmission = vec3(0.38); // inner face reflects the bulb
         float energy = dot(flux * transmission, vec3(0.25, 0.50, 0.25));
         vec3 viewDir = isOrthographic ? vec3(0.0,0.0,1.0) : normalize(-viewPos);

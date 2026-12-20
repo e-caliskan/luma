@@ -101,6 +101,28 @@ test('closed printable joints across supported counts and extreme dimensions', (
   }
 });
 
+test('calibration STL is closed and upright with ten 10 mm strips from 0.4 to 4 mm', () => {
+  const bytes = model.calibration();
+  checkSTL(bytes, true);
+  const data = new DataView(bytes.buffer);
+  const points = new Set();
+  for (let offset = 84; offset < bytes.length; offset += 50) {
+    for (let j = 1; j <= 3; j++) {
+      const point = [0, 4, 8].map(k => Math.round(data.getFloat32(offset + j * 12 + k, true) * 10));
+      points.add(point.join(','));
+    }
+  }
+  for (const z of [0, 200]) {
+    assert.ok(points.has([0, 40, z].join(',')));
+    assert.ok(points.has([1000, 40, z].join(',')));
+    for (let step = 1; step <= 10; step++) {
+      for (const x of [step * 100 - 100, step * 100])
+        assert.ok(points.has([x, 40 - 4 * step, z].join(',')));
+    }
+  }
+  assert.equal(points.size, 44);
+});
+
 test('test pieces and old flat-ended projects', () => {
   for (const joints of [true, false]) {
     const s = { ...base, joints, height: 300 };

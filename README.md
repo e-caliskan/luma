@@ -18,7 +18,22 @@ Enable **Lithophane** at the top right and click a panel name under **Visibility
 
 Click the relief in single-panel view to inspect wall thickness, the central ray's path through plastic and its estimated transmission. Oblique rays can travel a different distance from the wall thickness. The renderer traces three samples along the bulb axis. Individual and separated panels use a centered backlight. The assembled view uses the chandelier bulb position.
 
-Use the settings icon next to **Lithophane** to adjust light intensity, light color and filament opacity. Percentages are relative to the defaults. The absorption model is approximate, without calibration for a specific filament or scattering between printed layers. Simulation controls leave the STL and project file unchanged.
+Light intensity, color and filament opacity in the lithophane settings affect the preview only. At 100% opacity the simulation uses the measured profile, or the default light loss model if no profile is active. Light paths longer than 4 mm are estimated from the last two readings. Scattering between printed layers is not modeled.
+
+## Adjust photo transitions
+
+Select a photo in **Panel designs → Edit panels**. You can also adjust it under **Lithophane settings → Photo and STL** while inspecting a single photo panel. Changes affect the selected panel’s relief, layer sections and exported STL.
+
+- **Gamma** adjusts midtone thickness. Values above 1.00 make midtones thinner and let more light through. Black and white retain their thickness limits.
+- **Smart smoothing** reduces small thickness variations across neighboring points while preserving distinct edges. Start low to check how much detail you retain.
+
+Older projects open with gamma 1.00 and smoothing 0%. Without a filament profile these values preserve the original geometry.
+
+## Calibrate a filament
+
+1. Go to **Panel designs → Filament calibration → Download test piece**. Print the 100 × 4 × 20 mm sample upright with the same filament and slicer settings as the panel. The ten 10 mm wide steps increase in thickness from 0.4 to 4.0 mm.
+2. Fix the lamp and sensor in place and block stray light. Measure the unobstructed light, then slide the sample to measure through the center of each step. Use the same unit throughout. For percentages, enter 100 as the unobstructed reading. All readings must be positive and decrease as thickness increases.
+3. Name the profile and select **Apply profile**. Luma uses the measured transmission to remap gray levels between your thickness limits on every panel. The profile is saved with the project. Use **Download profile** and **Open profile** to reuse it in another project. **Remove profile** restores the default mapping.
 
 ## Inspect photo panels by layer
 
@@ -57,5 +72,7 @@ Open [localhost:8000](http://localhost:8000/) in a WebGL browser. On Windows, us
 | `index.html`, `style.css` | Interface and layout |
 | `app.js`, `i18n.js` | Project controls, Turkish and English text |
 | `geometry.js`, `patterns.js` | Parts and surface patterns |
+| `tones.js`, `calibration.js` | Tone correction, smoothing and filament profiles |
+| `lithophane.js`, `slicer.js` | Light transmission and layer sections |
 | `preview.js`, `export.js` | 3D preview, STL and ZIP export |
 | `vendor/` | Bundled dependencies and their licenses |

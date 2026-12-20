@@ -446,7 +446,8 @@ function createModel(localize = value => value) {
           j = N + x + (y === H - 1 ? W : 0);
         const dist = min((0.5 - abs(u - 0.5)) * d.arc - d.groove, (0.5 - abs(t - 0.5)) * s.height);
         const edge = max(0, min(1, d.frame + 0.55 - dist));
-        const tone = data[4 * ((H - y - 1) * W + x)] / 255;
+        const sample = (H - y - 1) * W + x;
+        const tone = image.tones ? image.tones[sample] : data[4 * sample] / 255;
         const depth = s.thin + (s.thick - s.thin) * (1 - tone * (1 - edge));
         const r0 = d.r - d.edge * 0.5,
           r1 = r0 + depth;
@@ -713,6 +714,17 @@ function createModel(localize = value => value) {
     }
     return bytes;
   }
-  return { dims, charmKinds, parts, build, bounds, printSize, stl, pad, samples };
+  function calibration() {
+    // Triangulate in whole steps so collinear corners cannot produce sliver
+    // triangles that flip when converted to the STL's Float32 coordinates.
+    const profile = [[0, 0], [100, 0]];
+    for (let i = 10; i > 0; i--) {
+      profile.push([i * 10, i], [(i - 1) * 10, i]);
+    }
+    const sample = solid(profile, [], 20);
+    for (let i = 2; i < sample.v.length; i += 3) sample.v[i] *= 0.4;
+    return stl({ file: 'Luma-calibration.stl' }, sample);
+  }
+  return { dims, charmKinds, parts, build, bounds, printSize, stl, pad, samples, calibration };
 }
 const Model = createModel(translate);

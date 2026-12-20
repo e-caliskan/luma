@@ -189,7 +189,8 @@ const Studio = (() => {
     pick = new T.Raycaster();
   const optics = {
     power: { value: 0 },
-    attenuation: { value: 0 },
+    opacityScale: { value: 1 },
+    lossTable: { value: Tones.curve(null) },
     tint: { value: new T.Color() },
   };
   const slicer = createSliceControls(enabled => {
@@ -314,6 +315,7 @@ const Studio = (() => {
       s.panels[i] || p.theme !== 'sky' ? 0 : i % 3,
       p.wrap ? i : 0,
       simulated ? ['solid', limit, s.quality, sourceY] : light,
+      s.filament?.readings, s.filament?.reference,
       s.count,
       d.r, d.arc, d.groove,
       s.height,
@@ -369,13 +371,24 @@ const Studio = (() => {
     const colors = { warm: 0xffdeac, neutral: 0xfff7eb, cool: 0xd8e9ff };
     optics.tint.value.setHex(colors[$('lithoTint').value]);
     optics.power.value = lit ? 8 * brightness : 0;
-    optics.attenuation.value = 1.85 * +$('lithoDensity').value / 100;
+    optics.opacityScale.value = +$('lithoDensity').value / 100;
+    optics.lossTable.value = Tones.curve(state.filament);
     $('studio').classList.toggle('backlit', lit);
     $('studio').classList.toggle('off', !light);
     $('light').setAttribute('aria-pressed', light);
     $('litho').disabled = !!single && !single.startsWith('panel-');
     $('litho').setAttribute('aria-pressed', active);
     $('lithoSettings').hidden = !active;
+    const photoIndex = active && single ? Number(single.slice(6)) - 1 : -1;
+    const photo = photoIndex >= 0 && Art.options(state, photoIndex);
+    $('profileSummary').hidden = !state.filament;
+    $('profileSummary').textContent = state.filament?.name || '';
+    $('photoCorrection').hidden = photo?.theme !== 'photo';
+    if (!$('photoCorrection').hidden) {
+      $('directGamma').value = photo.gamma;
+      $('directSmooth').value = photo.smoothing;
+      refreshSliders();
+    }
     if (!active) showOptions(false);
     const room = lit ? 0.22 : 1;
     sun.intensity = 2.25 * room;
@@ -816,7 +829,7 @@ const Studio = (() => {
     indices.forEach((i, k) => wall.addScaledVector(
       new T.Vector4().fromBufferAttribute(optical, i), weights.getComponent(k)));
     // Report the central ray used by the shader, before exposure or light tint.
-    const transmission = Math.exp(-optics.attenuation.value * wall.y);
+    const transmission = Math.exp(-optics.opacityScale.value * Tones.loss(optics.lossTable.value, wall.y));
     const mm = v => v.toLocaleString(I18n.lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const probe = $('lithoProbe');
     probe.textContent = [
@@ -892,18 +905,20 @@ const Studio = (() => {
   function refreshSliders() {
     for (const input of options.querySelectorAll('input')) {
       input.style.setProperty('--pct', (100 * (input.value - input.min)) / (input.max - input.min) + '%');
-      input.labels[0].querySelector('output').value = input.value + '%';
+      input.labels[0].querySelector('output').value = input.dataset.tone === 'gamma'
+        ? Number(input.value).toLocaleString(I18n.lang, { minimumFractionDigits: 2 }) : input.value + '%';
     }
   }
   refreshSliders();
-  options.oninput = () => {
+  options.oninput = e => {
     refreshSliders();
+    if (e?.target.dataset.tone) return;
     light = true;
     updateLighting();
     queueRender();
   };
   $('lithoReset').onclick = () => {
-    for (const input of options.querySelectorAll('input')) input.value = input.defaultValue;
+    for (const input of options.querySelectorAll('input:not([data-tone])')) input.value = input.defaultValue;
     $('lithoTint').selectedIndex = 0;
     options.oninput();
   };
@@ -972,6 +987,9 @@ const Studio = (() => {
     }
   }).observe(el);
   return {
+    get photoIndex() {
+      return single.startsWith('panel-') ? Number(single.slice(6)) - 1 : -1;
+    },
     updateLabels() {
       parts = Model.parts(state);
       updateLabels();

@@ -72,7 +72,9 @@ const Downloads = (() => {
           e.preventDefault();
           fallback();
         };
-        worker.postMessage({ s: { ...s, pattern: null, panels: null }, p: part, image }, [image.data.buffer]);
+        const buffers = [image.data.buffer];
+        if (image.tones) buffers.push(image.tones.buffer);
+        worker.postMessage({ s: { ...s, pattern: null, panels: null }, p: part, image }, buffers);
       } catch {
         fallback();
       }
