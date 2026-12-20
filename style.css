@@ -1760,13 +1760,19 @@ progress {
 .slicing :is(.lighting, #visibility, #warning) {
   display: none;
 }
-#sliceToggle, #oneSlice {
+#getPair, #sliceToggle, #oneSlice {
   min-height: 34px;
   padding: 0 10px;
   border-radius: 8px;
   font-size: 13px;
   gap: 6px;
 }
+#getPair {
+  white-space: nowrap;
+  background: #fff0e9;
+  color: #b93814;
+}
+#getPair:hover { background: #ffe2d5; }
 #sliceToggle[aria-pressed=true], #oneSlice[aria-pressed=true] {
   background: #def7f4;
   color: #006e67;
@@ -1895,7 +1901,7 @@ progress {
 }
 @media (max-width: 760px) {
   #single:has(#sliceToggle:not([hidden])) { padding: 3px; }
-  #single .icon, #oneSlice, #sliceToggle, #allSlices {
+  #single .icon, #oneSlice, #sliceToggle, #allSlices, #getPair {
     min-height: 29px;
     height: 29px;
     padding: 0 5px;
@@ -1903,6 +1909,7 @@ progress {
   }
   #single .icon, #allSlices { width: 29px; }
   #single:has(#sliceToggle:not([hidden])) #partSelect { width: 90px; }
+  #single:has(#getPair:not([hidden])) #partSelect { width: 130px; }
   #sliceOptions { top: var(--inset); }
   #sliceRail { top: 74px; bottom: 101px; right: 4px; }
   .slice-stop > div { right: 31px; font-size: 10px; padding-inline: 3px; }
@@ -1910,7 +1917,7 @@ progress {
   #sliceStep { width: 43px; padding-block: 4px; font-size: 11px; }
 }
 @container (max-width: 355px) {
-  #sliceToggle span { display: none; }
+  #sliceToggle span, #getPair span { display: none; }
   #sliceOptions > div { font-size: 10px; }
   #sliceOptions { gap: 0; }
 }

@@ -15,12 +15,12 @@ const base = {
 };
 
 // Verify the actual print triangles, including the rotation and Float32 conversion.
-function checkSTL(bytes, flat = false) {
+function checkSTL(bytes, { flat = true, post = false } = {}) {
   const data = new DataView(bytes.buffer);
   const n = data.getUint32(80, true);
   assert.equal(data.byteLength, 84 + 50 * n);
   const edges = new Map(), points = new Map();
-  let bottom = Infinity, volume = 0;
+  let bottom = Infinity, volume = 0, bedArea = 0, chamferTriangles = 0;
   for (let i = 0; i < n; i++) {
     const pos = 84 + 50 * i;
     const vec = j => [0, 4, 8].map(k => data.getFloat32(pos + 12 * j + k, true));
@@ -48,12 +48,19 @@ function checkSTL(bytes, flat = false) {
     volume += p.reduce((sum, x, k) => sum + x * cross[k], 0) / 6;
     // Normalize before checking direction. Roundoff in a long vertical wall
     // after translation to Float32 bed coordinates scales with triangle area.
-    if (flat && cross[2] / area2 < -0.0001)
-      assert.ok(tri.every(point => point[2] === 0), 'downward surface off bed');
+    if (tri.every(point => point[2] === 0)) bedArea += area2 / 2;
+    else if (flat && cross[2] / area2 < -0.0001) {
+      assert.ok(post && tri.some(point => point[2] === 0), 'unsupported downward surface');
+      const angle = Math.asin(-cross[2] / area2) * 180 / Math.PI;
+      assert.ok(Math.abs(angle - 30) < 0.01, 'post chamfer from vertical: ' + angle);
+      chamferTriangles++;
+    }
   }
   assert.equal(bottom, 0);
   assert.ok(volume > 0);
+  if (post) assert.equal(chamferTriangles, 4, 'two chamfers per half');
   for (const edge of edges.values()) assert.equal(edge, 0, 'unclosed edge');
+  return bedArea;
 }
 
 test('closed printable joints across supported counts and extreme dimensions', () => {
@@ -69,15 +76,15 @@ test('closed printable joints across supported counts and extreme dimensions', (
       const d = model.dims(s), parts = model.parts(s);
       assert.equal(parts.filter(p => p.type === 'pin').length, count * (d.sections - 1));
       assert.ok(d.seatBack - d.inner >= 1.199);
-      for (const type of ['base', 'top', 'hub', 'post', 'pin']) {
-        const p = parts.find(p => p.type === type);
+      for (const kind of ['base', 'top', 'hub', 'postInner', 'postOuter', 'pin']) {
+        const p = parts.find(p => p.kind === kind);
         if (!p) continue;
+        const { type } = p;
         const geo = model.build(s, p);
-        const flat = type !== 'post' && type !== 'pin';
         try {
-          checkSTL(model.stl(p, geo), flat);
+          checkSTL(model.stl(p, geo), { post: type === 'post' });
         } catch (err) {
-          throw new Error(JSON.stringify({ type, count, ...changes }), { cause: err });
+          throw new Error(JSON.stringify({ kind, count, ...changes }), { cause: err });
         }
         if (type === 'post') {
           const { lo, hi } = model.bounds(geo);
@@ -103,7 +110,7 @@ test('closed printable joints across supported counts and extreme dimensions', (
 
 test('calibration STL is closed and upright with ten 10 mm strips from 0.4 to 4 mm', () => {
   const bytes = model.calibration();
-  checkSTL(bytes, true);
+  checkSTL(bytes);
   const data = new DataView(bytes.buffer);
   const points = new Set();
   for (let offset = 84; offset < bytes.length; offset += 50) {
@@ -127,8 +134,10 @@ test('test pieces and old flat-ended projects', () => {
   for (const joints of [true, false]) {
     const s = { ...base, joints, height: 300 };
     const files = model.samples(s);
-    assert.equal(Object.keys(files).length, joints ? 4 : 2);
-    for (const [name, bytes] of Object.entries(files)) checkSTL(bytes, name === 'halka-test.stl');
+    assert.equal(Object.keys(files).length, joints ? 5 : 3);
+    assert.ok(files['cita-ic-test.stl'] && files['cita-dis-test.stl']);
+    for (const [name, bytes] of Object.entries(files))
+      checkSTL(bytes, { flat: name !== 'panel-test.stl', post: name.startsWith('cita-') });
     if (!joints) {
       assert.equal(model.dims(s).span, s.height + s.gap);
       assert.equal(model.parts(s).some(p => p.type === 'pin'), false);
@@ -139,8 +148,8 @@ test('test pieces and old flat-ended projects', () => {
 
 // Compare horizontal slices in assembly coordinates. A contact line is allowed,
 // but occupied intervals must never overlap across a mating pair.
-function slice(s, p, height) {
-  const { v, f } = model.build(s, p);
+function slice(s, p, height, image) {
+  const { v, f } = model.build(s, p, image);
   const c = Math.cos(p.angle), t = Math.sin(p.angle);
   const edges = [];
   for (let i = 0; i < f.length; i += 3) {
@@ -193,13 +202,83 @@ test('ring seams, arm sockets, post seats and split pins clear each other', () =
         separate(seam, at(type, 2, y), type + ' dovetail');
         if (top) separate(seam, at('hub', 0, y), 'hub');
         const seat = (top ? d.top : d.bottom) + sign * d.seat / 2;
-        const post = at('post', top ? 2 * d.sections : d.sections + 1, seat);
-        separate(at(type, 1, seat), post, type + ' seat right');
-        separate(at(type, 2, seat), post, type + ' seat left');
+        for (const post of parts.filter(p => p.type === 'post' && p.id === (top ? 2 * d.sections : d.sections + 1))) {
+          separate(at(type, 1, seat), slice(s, post, seat), type + ' seat right');
+          separate(at(type, 2, seat), slice(s, post, seat), type + ' seat left');
+        }
       }
       const y = parts.find(p => p.type === 'pin').y - 1;
-      separate(at('pin', 1, y), at('post', 1, y), 'pin');
+      for (const post of parts.filter(p => p.type === 'post' && p.id === 1))
+        separate(at('pin', 1, y), slice(s, post, y), 'pin');
     }
+  }
+});
+
+test('paired post exports lie on the bed and split by the available XY length only', () => {
+  for (const [changes, sections, orient] of [
+    [{}, 1, 'x'],
+    [{ bedX: 180, bedY: 220 }, 1, 'y'],
+    [{ height: 180, bedZ: 400 }, 2, 'x'],
+    [{ height: 180, bedZ: 400, split: false }, 1, 'x'],
+    [{ bedX: 80, bedY: 81, margin: 15, height: 79, gap: 15 }, 2, 'y'],
+    [{ joints: false, height: 280 }, 2, 'x'],
+  ]) {
+    const s = { ...base, ...changes };
+    const parts = model.parts(s), posts = parts.filter(p => p.type === 'post');
+    assert.equal(new Set(parts.map(p => p.file)).size, parts.length);
+    assert.equal(new Set(parts.map(p => p.key)).size, parts.length);
+    assert.equal(posts.length, s.count * sections * 2);
+    for (let i = 0; i < posts.length; i += 2) {
+      const a = posts[i], b = posts[i + 1];
+      assert.equal(a.side, -1);
+      assert.equal(b.side, 1);
+      for (const key of ['id', 'y', 'column', 'level', 'angle', 'len']) assert.equal(a[key], b[key]);
+      assert.notEqual(a.kind, b.kind);
+    }
+    for (const part of posts.slice(0, 2)) {
+      assert.equal(part.orient, orient);
+      const geo = model.build(s, part);
+      const [x, y, z] = model.printSize(part, geo);
+      assert.ok(z < s.depth);
+      assert.ok(Math.abs(Math.max(x, y) * sections - model.dims(s).span) < 0.001);
+      if (s.split) assert.ok(x <= s.bedX - 2 * s.margin && y <= s.bedY - 2 * s.margin);
+      const bedArea = checkSTL(model.stl(part, geo), { post: true });
+      assert.ok(bedArea >= 0.75 * x * y, 'flat back covers at least 75% of footprint');
+    }
+  }
+});
+
+test('keys clear their pockets and both halves clear the curved panel on either side', () => {
+  const image = { width: 301, height: 3, data: new Uint8Array(301 * 3 * 4) };
+  for (const settings of [
+    {}, { width: 25, fit: 0.1, depth: 10, thick: 4 },
+    { width: 10, fit: 0.6, depth: 10, thick: 4, height: 300 },
+    { width: 25, depth: 24, thick: 1.8, fit: 0.1, joints: false },
+  ]) {
+    const s = { ...base, diameter: 180, ...settings };
+    const parts = model.parts(s), d = model.dims(s);
+    const [inner, outer] = parts.filter(p => p.type === 'post' && p.id === 1);
+    const positions = p => {
+      const { v } = model.build(s, p);
+      return Array.from({length: v.length / 3}, (_, i) => Array.from(v.slice(i * 3, i * 3 + 3)));
+    };
+    const tabs = positions(inner).filter(([x, y, z]) => z > d.r + 0.001);
+    assert.ok(tabs.length);
+    const pockets = positions(outer);
+    for (const [x, y, z] of tabs) {
+      // Every point above the glue plane has room on all three axes.
+      assert.ok(pockets.some(([u, v, w]) => Math.abs(u) <= d.r * Math.sin((s.width / 2 - d.groove) / d.r)
+        && Math.sign(u) === Math.sign(x) && Math.abs(u) >= Math.abs(x) + s.fit - 0.001
+        && Math.abs(v - y) < 1.1 && w >= z + s.fit - 0.001));
+    }
+    const cuts = [...new Set([...positions(inner), ...pockets].map(p => p[1]))].sort((a,b) => a-b);
+    for (let i = 1; i < cuts.length; i++) {
+      const y = inner.y + (cuts[i-1] + cuts[i]) / 2;
+      separate(slice(s, inner, y), slice(s, outer, y), 'post pair');
+    }
+    const panel = slice(s, parts[0], 0, image);
+    for (const p of parts.filter(p => p.type === 'post' && p.column < 2 && Math.abs(p.y) < p.len / 2))
+      separate(panel, slice(s, p, 0), 'panel and ' + p.kind);
   }
 });
 

@@ -276,10 +276,17 @@ function thumbs(scope) {
 }
 function assemblySteps(s) {
   const d = Model.dims(s);
-  return [
+  const steps = [
+    translate('Her çıta için aynı numaralı iç ve dış parçayı bas. İki parçanın da düz yüzeyi tablaya gelir.'),
+    translate('İç çıtanın çıkıntılarını dış çıtanın yuvalarına oturtup önce kuru dene. Uçları hizala. Düz birleşim yüzeylerine ince bir kat yapıştırıcı sür. Panel kanallarını boş bırak.'),
+  ];
+  if (d.sections > 1) steps.push(s.joints
+    ? translate('Boy ekinde düz pimi dış çıtanın ucundaki kanala 10 mm sok. Diğer bölümü pimin kalan yarısına geçir.')
+    : translate('Uzun çıta bölümlerini düz uçlarından birleştir.'));
+  if (!s.joints) return [...steps, translate('Çıta kanalları panel kenarlarını alır. Halka uçları ve merkez diski düz birleşir.')];
+  return [...steps,
     translate('Halkaları STL’deki yönlerinde, düz yüzeyleri tablaya ve çıta yuvaları yukarı bakacak şekilde bas.'),
     translate('Halka uçlarını yukarıdan kaydırarak birleştir. Üst halkayı birleştirirken kolları aynı anda duy yuvasındaki karşılıklarına geçir.'),
-    ...(d.sections > 1 ? [translate('Her çıta ekinde pimin 10 mm’sini ilk parçaya sok. Eğik yüzleri kanalla hizalayıp ikinci parçayı tak.')] : []),
     translate('Çıtaları alt halkadaki yuvalara oturt. Panelleri kanallardan aşağı kaydır. Üst halkayı çevirip yuvaları çıtalara geçir.'),
     translate('Geçmeler hizalama içindir. Önce yapıştırmadan dene. Parçaları sabitlemeden avizeyi asma.'),
   ];
@@ -363,10 +370,9 @@ function controls() {
       'component',
       translate('Bağlantı parçaları'),
       check('joints', translate('Gizli montaj geçmeleri')) +
-        (s.joints
-          ? `<div class="field"><p class="hint" id="jointInfo"></p>
-             <button id="assembly" class="outline wide">${icon('layers-3')}${translate('Montaj sırası')}</button></div>`
-          : `<p class="hint">${translate('Çıta kanalları panel kenarlarını alır. Halka uçları ve merkez diski düz birleşir.')}</p>`) +
+        `<div class="field"><p class="hint">${translate('Her çıta için aynı numaralı iç ve dış parçayı bas. İki parçanın da düz yüzeyi tablaya gelir.')}</p>
+         <p class="hint" id="jointInfo"></p>
+         <button id="assembly" class="outline wide">${icon('layers-3')}${translate('Montaj sırası')}</button></div>` +
         slider('gap', translate('Üst açıklık')) +
         slider('width', translate('Çıta genişliği')) +
         slider('depth', translate('Halka ve çıta derinliği')) +
@@ -378,7 +384,7 @@ function controls() {
         icon('download') +
         `${translate('Geçme testini indir')}</button><p class="hint">${s.joints
           ? translate('Halka örneğini iki kez bas. Uçları birleştirip çıtayı ortak yuvada, paneli de çıtada dene. Sıkıysa geçme payını artır.')
-          : translate('18 mm yüksekliğindeki çıta ve panel örneğiyle geçme payını dene.')} ${translate('Duy deliğini kendi duyuna göre ölç.')}</p>`,
+          : translate('Örnek iç ve dış çıtayı birleştirip paneli kanalda dene.')} ${translate('Duy deliğini kendi duyuna göre ölç.')}</p>`,
     ) +
     section(
       'print',
@@ -405,20 +411,20 @@ function controls() {
   );
   function info() {
     const d = Model.dims(state), n = d.sections;
-    if ($('jointInfo')) {
+    if (state.joints) {
       const seat = d.seat.toLocaleString(I18n.lang);
       $('jointInfo').textContent =
         translate('Halka uçları ve duy kolları kırlangıç kuyruğuyla birleşir. Çıtalar her iki halkaya {0} mm oturur.', seat) +
         (d.R - d.inner > state.depth + 0.05
           ? ' ' + translate('Yuva duvarı için halka derinliği içe doğru {0} mm’ye genişletildi.', (d.R - d.inner).toLocaleString(I18n.lang, { maximumFractionDigits: 1 }))
           : '');
-    }
+    } else $('jointInfo').textContent = translate('Çıta kanalları panel kenarlarını alır. Halka uçları ve merkez diski düz birleşir.');
     $('splitInfo').textContent =
       n > 1
         ? state.joints
-          ? translate('Her çıta {0} eşit bölüme ayrıldı. Her ek için bir pim eklendi.', n)
-          : translate('Her çıta {0} eşit bölüme ayrıldı. Düz uçlardan birleştir.', n)
-        : translate('Çıtalar tek parça olarak hazırlanacak.');
+          ? translate('Her çıta boyuna {0} bölüme ayrıldı. Her bölüm bir iç ve bir dış parçadan oluşur. Her ek için bir pim eklendi.', n)
+          : translate('Her çıta boyuna {0} bölüme ayrıldı. İç ve dış parçaları eşleştirip bölümleri düz uçlardan birleştir.', n)
+        : translate('Her dikey çıta için bir iç ve bir dış parça hazırlanır. Uzunluk hesabında tablanın X ve Y ölçüleri kullanılır.');
     if ($('charmInfo'))
       $('charmInfo').textContent =
         translate('Uygulanan genişlik {0} mm. Süsler yan yana sığacak şekilde küçültülür. Askı deliği küçük süslerde sınırlanır.', Model.dims(state).size.toLocaleString(I18n.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }));

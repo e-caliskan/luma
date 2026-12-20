@@ -41,13 +41,23 @@ Open a photo panel on its own and select **Layers** beside the part name. Layer 
 
 The preview intersects the STL geometry at the midpoint of each layer. The last layer ends at the panel height. Wide ranges display a clipped solid below the active layer to keep memory usage bounded. This preview does not generate nozzle paths or infill patterns. Layer height affects the preview only.
 
+## Two-piece vertical posts
+
+Select an inner or outer post under **Visibility → Posts**. **Get both halves** downloads the matching pair of STLs in a ZIP. The adjacent download icon saves just the selected half. The full project archive includes every pair under `02-Posts`.
+
+1. Print both halves horizontally in their STL orientations with the flat backs on the bed. Tabs and pockets face up. The chamfers along the long edges are 30° from the vertical print axis and 60° from the bed. Start with the short samples from **Connectors → Download fit test**.
+2. Dry-fit the inner tabs into the outer pockets. Check that the ends are flush and a panel slides freely into each side groove. Adjust **Fit clearance** and regenerate both halves if needed.
+3. Separate the halves and apply a thin layer of adhesive to the flat mating surfaces. Keep glue out of the grooves and pin recesses. Press together and keep the ends aligned until the adhesive sets.
+
+**Auto-split long posts** divides a post into equal lengths if it exceeds both bed dimensions after margins. Each section has its own matching pair. With concealed joints enabled, the export also includes a flat pin for each end-to-end joint.
+
 ## Concealed joints
 
 **Connectors → Concealed joints** is on for new designs. Older projects keep their original flat ends until you enable it. After changing joint settings, export all mating parts with the same settings.
 
 1. Choose **Download fit test**. Print two copies of the ring sample. Slide the ends together from above, seat the post across the seam and test the panel in its groove. Increase **Fit clearance** if tight or decrease it if loose.
 2. Print both rings in their supplied STL orientations with the seats facing up. The dovetails start on the flat bed face. When assembling the top ring, slide the arms into the socket mount from above as you join the ends.
-3. For split posts, slide each 20 mm pin 10 mm into each section. Seat the posts in the bottom ring, slide the panels down the grooves, then flip the top ring and fit it onto the posts.
+3. For end-to-end joints, insert 10 mm of each 20 mm flat pin into the end channel of each adjoining outer half. Seat the posts in the bottom ring, slide the panels down the grooves, then flip the top ring and fit it onto the posts.
 
 These joints align the parts. Dry-fit before bonding. The prototype has not been physically tested for load capacity or heat resistance. Do not rely on these joints alone for suspension.
 

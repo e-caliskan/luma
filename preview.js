@@ -433,7 +433,7 @@ const Studio = (() => {
       const { type, id, angle, kind } = part,
         group = new T.Group();
       group.rotation.y = angle;
-      const rad = offset * { panel: 1, post: 1.35, pin: 1.7, hub: 0, base: 0.55, top: 0.55, charm: 0.8 }[type];
+      const rad = offset * { panel: 1, post: part.side < 0 ? 1.1 : 1.6, pin: 1.86, hub: 0, base: 0.55, top: 0.55, charm: 0.8 }[type];
       const dy =
         offset *
         {
@@ -568,7 +568,7 @@ const Studio = (() => {
     }
     center = single ? 0 : (H + low) / 2 + (exploded ? -0.06 : 0.032) * (H - low);
     if (!single) {
-      width = s.diameter + offset * 2.7;
+      width = s.diameter + offset * (s.joints && d.sections > 1 ? 3.72 : 3.2);
       height = H - low + offset * 2.9;
     }
     updateLighting();
@@ -589,6 +589,7 @@ const Studio = (() => {
       ')</option>' +
       parts.map((p) => '<option value="' + p.key + '">' + p.name + '</option>').join('');
     $('partSelect').value = single;
+    $('getPair').hidden = !parts.some(p => p.key === single && p.type === 'post');
     render();
   }
   function applyPan(W, H) {
@@ -617,7 +618,8 @@ const Studio = (() => {
     )
       renderer.setSize(W, H, false);
     const phone = W < 640;
-    const inspection = single && (simulationActive() || slicer.active) ? Math.max(0.36, Math.min(0.61, 1 - 204 / H)) : 0.61;
+    const reserveTools = single && (simulationActive() || slicer.active || single.startsWith('post'));
+    const inspection = reserveTools ? Math.max(0.36, Math.min(0.61, 1 - 204 / H)) : 0.61;
     const occupancy = single ? inspection : exploded ? 0.63 : phone ? 0.61 : 0.677;
     const available = Math.min(W * (phone ? 0.78 : 0.72), (W - reserved) * 0.9);
     extent = Math.max(
@@ -767,6 +769,9 @@ const Studio = (() => {
     exploded = explode;
     resetFraming();
     yaw = single ? -0.32 : 0.174;
+    // Present the mating face of either post half to the camera.
+    const post = parts.find(p => p.key === single && p.type === 'post');
+    if (post) yaw = (post.side > 0 ? Math.PI : 0) - 0.58;
     pitch = state?.joints && /^(top|base|hub)-/.test(single)
       ? (single.startsWith('top-') ? -1 : 1) * 1.05
       : single || exploded ? 0.4 : -0.117;
@@ -967,6 +972,7 @@ const Studio = (() => {
     select(e.target.value, exploded);
   };
   $('getPart').onclick = () => Downloads.one(single);
+  $('getPair').onclick = () => Downloads.postPair(single);
   $('fullscreen').onclick = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();

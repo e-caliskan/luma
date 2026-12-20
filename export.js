@@ -90,6 +90,15 @@ const Downloads = (() => {
       toast(translate('STL üretilemedi. Çözünürlüğü düşürüp tekrar dene.'));
     }
   }
+  function postPair(key) {
+    const current = rows.find(p => p.key === key && p.type === 'post');
+    if (!current) return;
+    const pair = rows.filter(p => p.type === 'post' && p.id === current.id);
+    const files = Object.fromEntries(pair.map(p => [p.file, bytes(p)]));
+    const name = translate('cita') + '-' + Model.pad(current.id);
+    download(fflate.zipSync(files), 'application/zip', name + '.zip');
+    toast(translate('İç ve dış çıta hazır. Düz yüzeyleri tablaya yerleştir.'));
+  }
   function showParts() {
     const s = state,
       warn = rows.filter((p) => !p.fit);
@@ -118,6 +127,7 @@ const Downloads = (() => {
       translate('STL indir'),
       `<div class="notice ${warn.length ? '' : 'ok'}">${note}</div>
       <div class="hint">${translate('Baskı alanı')} ${s.bedX} × ${s.bedY} × ${s.bedZ} mm · ${translate('Kenar payı')} ${s.margin} mm<br>${translate('Her parça ayrı bir STL dosyasıdır. Renkler ve askı ipleri STL’ye dahil edilmez.')}</div>
+      <p class="hint">${translate('Her çıta için aynı numaralı iç ve dış parçayı bas. İki parçanın da düz yüzeyi tablaya gelir.')}</p>
       <div class="print-level">${selectBox('quality', translate('STL çözünürlüğü'), printLevels)}
       <p class="hint">${translate('Önizleme kalitesi STL dosyalarını etkilemez.')}</p></div>
       <div class="export-summary"><strong>${translate('{0} parça', rows.length)}</strong><button class="outline" id="all">${translate('Seçimi kaldır')}</button></div>
@@ -199,9 +209,8 @@ const Downloads = (() => {
       const manifest = [
         'Luma — ' + s.name,
         translate('STL birimi mm. Aynı isim grubundaki numaralar montaj sırasını gösterir.'),
-        ...(s.joints
-          ? [translate('Montaj sırası'), ...assemblySteps(s).map((step, i) => (i + 1) + '. ' + step)]
-          : [translate('Çıta kanalları panel kenarlarını alır. Halka uçları ve merkez diski düz birleşir.')]),
+        translate('Montaj sırası'),
+        ...assemblySteps(s).map((step, i) => (i + 1) + '. ' + step),
         translate('Duy deliği Ø ') + s.bore + translate(' mm. Kablo, ampul, duy ve ipler baskıya dahil değildir.'),
         translate('Bu prototipte yük ve ısı dayanımı fiziksel olarak doğrulanmadı.'),
         '',
@@ -241,6 +250,7 @@ const Downloads = (() => {
   $('export').onclick = $('warning').onclick = showParts;
   return {
     one,
+    postPair,
     check,
     updateLabels() {
       const parts = Model.parts(state);

@@ -41,13 +41,23 @@ Fotoğraf yüklü bir paneli tek başına açın ve parça adının yanındaki *
 
 Kesitler, STL geometrisinin her katmanın orta yüksekliğinde kesilmesiyle hesaplanır. Son katman panel yüksekliğinde biter. Geniş aralıklarda üst katmanın altındaki bölüm, performans için kesilmiş gövde olarak çizilir. Bu görünüm nozül yolları ve dolgu deseni üretmez. Katman yüksekliği sadece önizlemeyi etkiler.
 
+## İki parçalı dikey çıtalar
+
+**Görünürlük → Çıtalar** altında bir iç veya dış çıta seçin. **İki yarıyı indir** aynı numaralı iki STL’yi tek ZIP dosyasında verir. Yanındaki indirme simgesi yalnızca seçili yarıyı indirir. Tam proje arşivinde çiftler `02-Citalar` klasöründedir.
+
+1. İç ve dış çıtayı STL’deki yönlerinde, düz sırtları tablaya gelecek şekilde yatay basın. Çıkıntı ve yuvalar yukarı bakar. Uzun kenarlardaki pahlar dikey baskı ekseniyle 30°, tablayla 60° açı yapar. Önce **Bağlantı parçaları → Geçme testini indir** ile kısa örnekleri deneyin.
+2. İç çıtadaki kılavuzları dış çıtadaki yuvalara oturtun. Uçların aynı hizada olduğunu ve panelin iki yandaki kanallarda serbestçe kaydığını kontrol edin. Gerekirse **Geçme payı** ayarını değiştirip iki parçayı yeniden üretin.
+3. Parçaları ayırıp düz birleşim yüzeylerine ince bir kat yapıştırıcı sürün. Kanallara ve pim yuvalarına taşırmadan birleştirin. Yapıştırıcı sertleşene kadar uçları hizada tutun.
+
+**Uzun çıtaları otomatik böl** açıkken tabla kenar payı düşüldükten sonra X veya Y yönüne sığmayan çıtalar eşit uzunluklara bölünür. Her bölüm için ayrı bir iç ve dış parça üretilir. Gizli montaj geçmeleri açıksa boy ekleri için ayrıca düz pim verilir.
+
 ## Gizli montaj geçmeleri
 
 **Bağlantı parçaları → Gizli montaj geçmeleri** yeni tasarımlarda açıktır. Daha önce kaydedilen projelerde eski düz uçları korumak için kapalıdır. Geçme ayarını değiştirdiğinizde birbirine oturan parçaları aynı ayarlarla yeniden dışa aktarın.
 
 1. **Geçme testini indir** ile kısa örnekleri alın. Halka örneğini iki kez basın. Uçları yukarıdan birbirine geçirin, çıtayı ortak yuvaya oturtun ve paneli kanalında deneyin. Sıkıysa **Geçme payı** değerini artırın. Gevşekse azaltın.
 2. Alt ve üst halkaları STL yönünde, yuvalar yukarı bakacak şekilde basın. Kırlangıç kuyruğu geçmeler düz tabandan başlar. Üst halkayı birleştirirken kolları da duy yuvasına yukarıdan geçirin.
-3. Bölünmüş çıtalarda 20 mm’lik pimi her iki parçaya 10’ar mm sokun. Çıtaları alt halkaya yerleştirin, panelleri kanallardan aşağı kaydırın. Üst halkayı ters çevirip çıtalara oturtun.
+3. Boy eklerinde 20 mm’lik düz pimi dış çıtaların uçlarındaki kanallara 10’ar mm sokun. Çıtaları alt halkaya yerleştirin, panelleri kanallardan aşağı kaydırın. Üst halkayı ters çevirip çıtalara oturtun.
 
 Geçmeler montajı hizalar. Önce yapıştırmadan deneyin. Bağlantıların yük ve ısı dayanımı fiziksel olarak doğrulanmadı. Prototipi yalnızca bu geçmelere güvenerek asmayın.
 
