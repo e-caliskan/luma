@@ -362,7 +362,7 @@ const Art = (() => {
       if (p.invert) v = 255 - v;
       a[i] = a[i + 1] = a[i + 2] = v;
     }
-    return im;
+    return Tones.process(im, s, p, d.arc);
   }
   // Shading terms depend on a column or row only. Cache them across all panels.
   const lightingCache = new Map();
@@ -405,6 +405,7 @@ const Art = (() => {
     const [cols, rows] = shading(d, s.height, w, h);
     const scale = ((photo ? 1 : 0.94) * (s.thick - s.thin)) / (2.2 * 255);
     const exposure = light ? 1 - (s.thin - 0.8) * 0.16 : 1;
+    const table = light && s.filament && Tones.curve(s.filament);
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const i = 4 * (y * w + x),
@@ -412,10 +413,17 @@ const Art = (() => {
           dy = rows.dist[y];
         const edge = dx < dy ? cols.edge[x] : rows.edge[y],
           frame = Math.min(dx, dy) < d.frame;
+        const tone = im.tones ? im.tones[i / 4] : a[i] / 255;
         const shade = cols.shade[x] * rows.shade[y],
-          dark = Math.min(1, (255 - a[i]) * scale);
+          dark = Math.min(1, (im.tones ? (1 - tone) * 255 : 255 - a[i]) * scale);
         let r, g, b;
-        if (frame) {
+        if (table) {
+          const mm = frame ? s.thick : s.thick - tone * (s.thick - s.thin);
+          const energy = 8 * Math.exp(-Tones.loss(table, mm)) * shade * edge;
+          r = 255 * Math.sqrt(1 - Math.exp(-energy));
+          g = 255 * Math.sqrt(1 - Math.exp(-0.73 * energy));
+          b = 255 * Math.sqrt(1 - Math.exp(-0.41 * energy));
+        } else if (frame) {
           const level = edge;
           r = 244 * level;
           g = 219 * level;
@@ -436,7 +444,7 @@ const Art = (() => {
         a[i + 1] = g * transmission;
         a[i + 2] = b * transmission;
       }
-    g.putImageData(im, 0, 0);
+    g.putImageData(im.tones ? new ImageData(a, w, h) : im, 0, 0);
     return c;
   }
   function thumbnail(c, theme) {

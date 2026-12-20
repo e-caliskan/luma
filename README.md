@@ -12,17 +12,56 @@ Design a chandelier in your browser and export its parts as printable STL files.
 4. Save a JSON project to edit the design later. For printing, select the parts you need and download individual STLs or a ZIP archive.
 5. Open the STLs in your slicer using millimetres. Check the orientation and layer preview before printing the entire set.
 
+## Lithophane preview
+
+Enable **Lithophane** at the top right and click a panel name under **Visibility → Panels**. Turn **Light** off and rotate the panel to see the relief in profile. Turn it back on to see light pass through the same solid. **High** quality in single-panel inspection uses the full STL triangle mesh. Other quality levels and multi-panel views limit the triangle count for performance.
+
+Click the relief in single-panel view to inspect wall thickness, the central ray's path through plastic and its estimated transmission. Oblique rays can travel a different distance from the wall thickness. The renderer traces three samples along the bulb axis. Individual and separated panels use a centered backlight. The assembled view uses the chandelier bulb position.
+
+Light intensity, color and filament opacity in the lithophane settings affect the preview only. At 100% opacity the simulation uses the measured profile, or the default light loss model if no profile is active. Light paths longer than 4 mm are estimated from the last two readings. Scattering between printed layers is not modeled.
+
+## Adjust photo transitions
+
+Select a photo in **Panel designs → Edit panels**. You can also adjust it under **Lithophane settings → Photo and STL** while inspecting a single photo panel. Changes affect the selected panel’s relief, layer sections and exported STL.
+
+- **Gamma** adjusts midtone thickness. Values above 1.00 make midtones thinner and let more light through. Black and white retain their thickness limits.
+- **Smart smoothing** reduces small thickness variations across neighboring points while preserving distinct edges. Start low to check how much detail you retain.
+
+Older projects open with gamma 1.00 and smoothing 0%. Without a filament profile these values preserve the original geometry.
+
+## Calibrate a filament
+
+1. Go to **Panel designs → Filament calibration → Download test piece**. Print the 100 × 4 × 20 mm sample upright with the same filament and slicer settings as the panel. The ten 10 mm wide steps increase in thickness from 0.4 to 4.0 mm.
+2. Fix the lamp and sensor in place and block stray light. Measure the unobstructed light, then slide the sample to measure through the center of each step. Use the same unit throughout. For percentages, enter 100 as the unobstructed reading. All readings must be positive and decrease as thickness increases.
+3. Name the profile and select **Apply profile**. Luma uses the measured transmission to remap gray levels between your thickness limits on every panel. The profile is saved with the project. Use **Download profile** and **Open profile** to reuse it in another project. **Remove profile** restores the default mapping.
+
+## Inspect photo panels by layer
+
+Open a photo panel on its own and select **Layers** beside the part name. Layer height defaults to 0.12 mm. Drag the two handles on the right or enter layer numbers directly. The labels show height above the print bed. **Single layer** shows the selected upper layer from above. Use the mouse wheel over a handle or the arrow keys with a handle focused to step through individual layers.
+
+The preview intersects the STL geometry at the midpoint of each layer. The last layer ends at the panel height. Wide ranges display a clipped solid below the active layer to keep memory usage bounded. This preview does not generate nozzle paths or infill patterns. Layer height affects the preview only.
+
+## Two-piece vertical posts
+
+Select an inner or outer post under **Visibility → Posts**. **Get both halves** downloads the matching pair of STLs in a ZIP. The adjacent download icon saves just the selected half. The full project archive includes every pair under `02-Posts`.
+
+1. Print both halves horizontally in their STL orientations with the flat backs on the bed. Tabs and pockets face up. The chamfers along the long edges are 30° from the vertical print axis and 60° from the bed. Start with the short samples from **Connectors → Download fit test**.
+2. Dry-fit the inner tabs into the outer pockets. Check that the ends are flush and a panel slides freely into each side groove. Adjust **Fit clearance** and regenerate both halves if needed.
+3. Separate the halves and apply a thin layer of adhesive to the flat mating surfaces. Keep glue out of the grooves and pin recesses. Press together and keep the ends aligned until the adhesive sets.
+
+**Auto-split long posts** divides a post into equal lengths if it exceeds both bed dimensions after margins. Each section has its own matching pair. With concealed joints enabled, the export also includes a flat pin for each end-to-end joint.
+
 ## Concealed joints
 
 **Connectors → Concealed joints** is on for new designs. Older projects keep their original flat ends until you enable it. After changing joint settings, export all mating parts with the same settings.
 
 1. Choose **Download fit test**. Print two copies of the ring sample. Slide the ends together from above, seat the post across the seam and test the panel in its groove. Increase **Fit clearance** if tight or decrease it if loose.
 2. Print both rings in their supplied STL orientations with the seats facing up. The dovetails start on the flat bed face. When assembling the top ring, slide the arms into the socket mount from above as you join the ends.
-3. For split posts, slide each 20 mm pin 10 mm into each section. Seat the posts in the bottom ring, slide the panels down the grooves, then flip the top ring and fit it onto the posts.
+3. For end-to-end joints, insert 10 mm of each 20 mm flat pin into the end channel of each adjoining outer half. Seat the posts in the bottom ring, slide the panels down the grooves, then flip the top ring and fit it onto the posts.
 
 These joints align the parts. Dry-fit before bonding. The prototype has not been physically tested for load capacity or heat resistance. Do not rely on these joints alone for suspension.
 
-Run `node --test tests/joints.test.cjs` in the project directory to check the geometry.
+Run `node --test tests/*.test.cjs` in the project directory to check geometry, lithophanes and layer sections.
 
 ## Run locally
 
@@ -43,5 +82,7 @@ Open [localhost:8000](http://localhost:8000/) in a WebGL browser. On Windows, us
 | `index.html`, `style.css` | Interface and layout |
 | `app.js`, `i18n.js` | Project controls, Turkish and English text |
 | `geometry.js`, `patterns.js` | Parts and surface patterns |
+| `tones.js`, `calibration.js` | Tone correction, smoothing and filament profiles |
+| `lithophane.js`, `slicer.js` | Light transmission and layer sections |
 | `preview.js`, `export.js` | 3D preview, STL and ZIP export |
 | `vendor/` | Bundled dependencies and their licenses |

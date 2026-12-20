@@ -19,6 +19,8 @@ const pattern = () => ({
   theme: 'sky',
   brightness: 0,
   contrast: 1,
+  gamma: 1,
+  smoothing: 0,
   zoom: 1,
   x: 0,
   y: 0,
@@ -39,6 +41,7 @@ const defaults = () => ({
   joints: true,
   thin: 0.8,
   thick: 3,
+  filament: null,
   frame: 5,
   ring: 8,
   arm: 11,
@@ -92,6 +95,8 @@ const limits = {
   margin: [0, 15, 1],
   brightness: [-100, 100, 1],
   contrast: [0.25, 2.5, 0.05],
+  gamma: [0.4, 2.5, 0.05],
+  smoothing: [0, 100, 5],
   zoom: [1, 4, 0.05],
   x: [-100, 100, 1],
   y: [-100, 100, 1],
@@ -271,10 +276,17 @@ function thumbs(scope) {
 }
 function assemblySteps(s) {
   const d = Model.dims(s);
-  return [
+  const steps = [
+    translate('Her çıta için aynı numaralı iç ve dış parçayı bas. İki parçanın da düz yüzeyi tablaya gelir.'),
+    translate('İç çıtanın çıkıntılarını dış çıtanın yuvalarına oturtup önce kuru dene. Uçları hizala. Düz birleşim yüzeylerine ince bir kat yapıştırıcı sür. Panel kanallarını boş bırak.'),
+  ];
+  if (d.sections > 1) steps.push(s.joints
+    ? translate('Boy ekinde düz pimi dış çıtanın ucundaki kanala 10 mm sok. Diğer bölümü pimin kalan yarısına geçir.')
+    : translate('Uzun çıta bölümlerini düz uçlarından birleştir.'));
+  if (!s.joints) return [...steps, translate('Çıta kanalları panel kenarlarını alır. Halka uçları ve merkez diski düz birleşir.')];
+  return [...steps,
     translate('Halkaları STL’deki yönlerinde, düz yüzeyleri tablaya ve çıta yuvaları yukarı bakacak şekilde bas.'),
     translate('Halka uçlarını yukarıdan kaydırarak birleştir. Üst halkayı birleştirirken kolları aynı anda duy yuvasındaki karşılıklarına geçir.'),
-    ...(d.sections > 1 ? [translate('Her çıta ekinde pimin 10 mm’sini ilk parçaya sok. Eğik yüzleri kanalla hizalayıp ikinci parçayı tak.')] : []),
     translate('Çıtaları alt halkadaki yuvalara oturt. Panelleri kanallardan aşağı kaydır. Üst halkayı çevirip yuvaları çıtalara geçir.'),
     translate('Geçmeler hizalama içindir. Önce yapıştırmadan dene. Parçaları sabitlemeden avizeyi asma.'),
   ];
@@ -326,7 +338,9 @@ function controls() {
       tiles(custom ? '' : s.pattern.theme) +
         panelStrip(s) +
         `<button class="outline wide" id="edit">${icon('sliders-horizontal')}${translate('Panelleri düzenle')}</button>` +
-        selectBox('preview', translate('Önizleme kalitesi'), previewLevels),
+        selectBox('preview', translate('Önizleme kalitesi'), previewLevels) +
+        `<button class="outline wide" id="calibrate">${icon('chart-spline')}${translate('Filament kalibrasyonu')}</button>` +
+        (s.filament ? `<span class="profile-summary">${icon('check')}${esc(s.filament.name)}</span>` : ''),
     ) +
     section(
       'colors',
@@ -356,10 +370,9 @@ function controls() {
       'component',
       translate('Bağlantı parçaları'),
       check('joints', translate('Gizli montaj geçmeleri')) +
-        (s.joints
-          ? `<div class="field"><p class="hint" id="jointInfo"></p>
-             <button id="assembly" class="outline wide">${icon('layers-3')}${translate('Montaj sırası')}</button></div>`
-          : `<p class="hint">${translate('Çıta kanalları panel kenarlarını alır. Halka uçları ve merkez diski düz birleşir.')}</p>`) +
+        `<div class="field"><p class="hint">${translate('Her çıta için aynı numaralı iç ve dış parçayı bas. İki parçanın da düz yüzeyi tablaya gelir.')}</p>
+         <p class="hint" id="jointInfo"></p>
+         <button id="assembly" class="outline wide">${icon('layers-3')}${translate('Montaj sırası')}</button></div>` +
         slider('gap', translate('Üst açıklık')) +
         slider('width', translate('Çıta genişliği')) +
         slider('depth', translate('Halka ve çıta derinliği')) +
@@ -371,7 +384,7 @@ function controls() {
         icon('download') +
         `${translate('Geçme testini indir')}</button><p class="hint">${s.joints
           ? translate('Halka örneğini iki kez bas. Uçları birleştirip çıtayı ortak yuvada, paneli de çıtada dene. Sıkıysa geçme payını artır.')
-          : translate('18 mm yüksekliğindeki çıta ve panel örneğiyle geçme payını dene.')} ${translate('Duy deliğini kendi duyuna göre ölç.')}</p>`,
+          : translate('Örnek iç ve dış çıtayı birleştirip paneli kanalda dene.')} ${translate('Duy deliğini kendi duyuna göre ölç.')}</p>`,
     ) +
     section(
       'print',
@@ -392,25 +405,26 @@ function controls() {
   lucide.createIcons();
   thumbs(el);
   paintStrip(el, s);
+  $('calibrate').onclick = openCalibration;
   el.querySelectorAll('[data-panel]').forEach(
     (b) => (b.onclick = () => editor(false, Number(b.dataset.panel))),
   );
   function info() {
     const d = Model.dims(state), n = d.sections;
-    if ($('jointInfo')) {
+    if (state.joints) {
       const seat = d.seat.toLocaleString(I18n.lang);
       $('jointInfo').textContent =
         translate('Halka uçları ve duy kolları kırlangıç kuyruğuyla birleşir. Çıtalar her iki halkaya {0} mm oturur.', seat) +
         (d.R - d.inner > state.depth + 0.05
           ? ' ' + translate('Yuva duvarı için halka derinliği içe doğru {0} mm’ye genişletildi.', (d.R - d.inner).toLocaleString(I18n.lang, { maximumFractionDigits: 1 }))
           : '');
-    }
+    } else $('jointInfo').textContent = translate('Çıta kanalları panel kenarlarını alır. Halka uçları ve merkez diski düz birleşir.');
     $('splitInfo').textContent =
       n > 1
         ? state.joints
-          ? translate('Her çıta {0} eşit bölüme ayrıldı. Her ek için bir pim eklendi.', n)
-          : translate('Her çıta {0} eşit bölüme ayrıldı. Düz uçlardan birleştir.', n)
-        : translate('Çıtalar tek parça olarak hazırlanacak.');
+          ? translate('Her çıta boyuna {0} bölüme ayrıldı. Her bölüm bir iç ve bir dış parçadan oluşur. Her ek için bir pim eklendi.', n)
+          : translate('Her çıta boyuna {0} bölüme ayrıldı. İç ve dış parçaları eşleştirip bölümleri düz uçlardan birleştir.', n)
+        : translate('Her dikey çıta için bir iç ve bir dış parça hazırlanır. Uzunluk hesabında tablanın X ve Y ölçüleri kullanılır.');
     if ($('charmInfo'))
       $('charmInfo').textContent =
         translate('Uygulanan genişlik {0} mm. Süsler yan yana sığacak şekilde küçültülür. Askı deliği küçük süslerde sınırlanır.', Model.dims(state).size.toLocaleString(I18n.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
@@ -665,7 +679,11 @@ function editor(upload, initial = 0, theme) {
     );
     controlsEl.innerHTML = `${tiles(p.theme, true)}
       ${hasPhoto ? slider('zoom', translate('Yakınlaştırma'), '×', p) + slider('x', translate('Yatay konum'), '%', p) + slider('y', translate('Dikey konum'), '%', p) : ''}
-      ${slider('brightness', translate('Parlaklık'), '', p)}${slider('contrast', translate('Kontrast'), '×', p)}${check('invert', translate('Tonları ters çevir'), p)}
+      ${slider('brightness', translate('Parlaklık'), '', p)}${slider('contrast', translate('Kontrast'), '×', p)}
+      ${hasPhoto ? slider('gamma', translate('Gamma'), '', p) +
+        slider('smoothing', translate('Akıllı yumuşatma'), '%', p) +
+        `<p class="hint">${translate('Gamma arttıkça orta tonlar açılır. Yumuşatma, belirgin kenarları koruyarak kabartmadaki küçük farkları azaltır.')}</p>` : ''}
+      ${check('invert', translate('Tonları ters çevir'), p)}
       <label class="text">${translate('Panel yazısı')}<input id="inscription" type="text" maxlength="40" placeholder="${translate('İsim veya kısa bir mesaj')}" value="${esc(p.text)}"></label>
       ${selectBox('font', translate('Yazı tipi'), fonts, p)}
       <button class="outline wide" id="inherit" ${draft.panels[index] ? '' : 'hidden'}>${translate('Ortak desene dön')}</button>`;
@@ -771,6 +789,27 @@ function editor(upload, initial = 0, theme) {
   choose(index, '', theme);
   if (upload) input.click();
 }
+// These two controls edit the selected photo, unlike preview-only light settings.
+for (const input of $('photoCorrection').querySelectorAll('[data-tone]')) {
+  let sliding = false;
+  input.oninput = () => {
+    const index = Studio.photoIndex;
+    if (index < 0 || Art.options(state, index).theme !== 'photo') return;
+    if (!sliding) mark();
+    sliding = true;
+    const photo = state.panels[index] ??= clone(state.pattern);
+    photo[input.dataset.tone] = clamp(input.dataset.tone, input.value);
+    clearTimeout(timer);
+    timer = setTimeout(refresh, 110);
+  };
+  input.onchange = () => {
+    if (!sliding) return;
+    sliding = false;
+    clearTimeout(timer);
+    paintStrip($('controls'), state, Studio.photoIndex);
+    refresh();
+  };
+}
 $('undo').onclick = () => historyStep(true);
 $('redo').onclick = () => historyStep(false);
 $('reset').onclick = () => {
@@ -825,6 +864,11 @@ function validate(data) {
   }
   require(data?.luma === 1 && p && typeof p.name === 'string' && p.name.trim() && p.name.length <= 60);
   const s = defaults();
+  if (p.filament != null) {
+    require(Tones.valid(p.filament));
+    const { name, reference, readings } = p.filament;
+    s.filament = { name: name.trim(), reference, readings: [...readings] };
+  }
   if (Object.hasOwn(previewLevels, p.preview)) s.preview = p.preview;
   for (const key of Object.keys(s)) {
     if (Object.hasOwn(limits, key)) {
@@ -864,7 +908,8 @@ function validate(data) {
     require(
       o && Object.hasOwn(Art.themes, o.theme) && Object.hasOwn(fonts, o.font) && typeof o.text === 'string',
     );
-    for (const k of ['brightness', 'contrast', 'zoom', 'x', 'y']) {
+    for (const k of ['brightness', 'contrast', 'zoom', 'x', 'y', 'gamma', 'smoothing']) {
+      if ((k === 'gamma' || k === 'smoothing') && !Object.hasOwn(o, k)) continue;
       require(Number.isFinite(o[k]));
       v[k] = clamp(k, o[k]);
     }

@@ -7,7 +7,8 @@ function createModel(localize = value => value) {
   const polar = (a, r) => [r * sin(a), r * cos(a)];
   const names = {
     panel: 'Panel',
-    post: 'Dikey çıta',
+    postInner: 'İç çıta',
+    postOuter: 'Dış çıta',
     pin: 'Çıta birleştirme pimi',
     top: 'Üst halka',
     base: 'Alt halka',
@@ -19,7 +20,8 @@ function createModel(localize = value => value) {
   };
   const files = {
     panel: 'panel',
-    post: 'cita',
+    postInner: 'cita-ic',
+    postOuter: 'cita-dis',
     pin: 'cita-pimi',
     top: 'ust-halka',
     base: 'alt-halka',
@@ -56,7 +58,8 @@ function createModel(localize = value => value) {
       a = tau / s.count,
       seat = s.joints ? min(3.2, round(s.ring * 0.45 * 5) / 5) : 0,
       span = s.height + s.gap + 2 * seat,
-      maxSpan = max(s.bedX - 2 * s.margin, s.bedY - 2 * s.margin, s.bedZ),
+      // Both post halves must lie flat. Printer height cannot extend the bed.
+      maxSpan = max(s.bedX, s.bedY) - 2 * s.margin,
       sections = s.split ? ceil(span / maxSpan) : 1,
       groove = min(s.width * 0.27, 4, s.joints && sections > 1 ? s.width / 2 - 2.8 : Infinity);
     const arc = a * r - s.width + 2 * (groove - s.fit);
@@ -114,16 +117,16 @@ function createModel(localize = value => value) {
     }
     for (let i = 0; i < s.count; i++) add('panel', i + 1, i * d.a, 0);
     const len = d.span / d.sections;
-    const orient = len <= s.bedX - 2 * s.margin ? 'x' : len <= s.bedY - 2 * s.margin ? 'y' : 'z';
+    const orient = len <= s.bedX - 2 * s.margin || s.bedX >= s.bedY ? 'x' : 'y';
     for (let i = 0; i < s.count; i++)
       for (let j = 0; j < d.sections; j++) {
         const id = i * d.sections + j + 1;
-        add('post', id, (i - 0.5) * d.a, d.bottom - d.seat + (j + 0.5) * len, 'post', {
-          column: i,
-          level: j,
-          orient,
-          len,
-        });
+        for (const side of [-1, 1]) {
+          const kind = side < 0 ? 'postInner' : 'postOuter';
+          add('post', id, (i - 0.5) * d.a, d.bottom - d.seat + (j + 0.5) * len, kind, {
+            key: kind + '-' + id, column: i, level: j, orient, len, side,
+          });
+        }
         if (s.joints && j > 0)
           add('pin', i * (d.sections - 1) + j, (i - 0.5) * d.a, d.bottom - d.seat + j * len, 'pin', {
             orient: 'y', column: i, level: j,
@@ -382,41 +385,117 @@ function createModel(localize = value => value) {
     }
     return solid(path, holes, s.ring);
   }
-  // Split posts share a through-channel with a pitched roof when printed on
-  // their side. The flat-backed loose pin spans the seam without a blind bore.
-  function pinProfile(s, d, gap) {
-    const x = min(2.2, s.width / 2 - d.groove - 1.1 - s.fit);
-    const y = min(2.4, d.postHalf - 1.1 - s.fit);
-    const w = x + gap, h = y + gap;
-    const bevel = x - 0.4 + (2 - Math.SQRT2) * gap;
-    return [[-w, -h], [w, -h], [w, h - bevel], [w - bevel, h], [-w + bevel, h], [-w, h - bevel]]
-      .map(([u, v]) => [u, d.r + v]);
+  // The original two panel slots become two open ledges on each half.
+  // Use the same radial clearance as the panel and inscribe the flat backs
+  // in the ring seat. Leave at least 0.8 mm behind each ledge.
+  function postLayout(s, d) {
+    const r = d.r, w = s.width / 2, t = d.edge / 2 + s.fit;
+    const web = (r - t) * sin((w - d.groove) / r);
+    const radius = r + d.postHalf;
+    const lip = Math.sqrt((r + t) ** 2 - web ** 2) + 0.8;
+    const outer = min(w, Math.sqrt(radius ** 2 - lip ** 2));
+    const inner = min(w, (r - d.postHalf) * Math.tan(w / r));
+    const back = Math.sqrt(radius ** 2 - outer ** 2) - r;
+    const key = min(2.2, web - 0.85 - s.fit);
+    const depth = min(2.6, back - 0.9);
+    return { t, web, outer, inner, back, key, depth };
   }
-  function post(s, d, len = d.span / d.sections) {
-    // Both slots follow the arc of the panel, with independent radial and end clearance.
-    const w = s.width / 2,
-      g = w - d.groove,
-      t = d.edge / 2 + s.fit,
-      q = d.postHalf;
-    const b = min(1.6, (q - t) * 0.65);
-    const path = [];
-    function corner(x, y, start) {
-      for (let i = 0; i <= 6; i++) {
-        const a = start + (pi * i) / 12;
-        path.push([x + b * cos(a), y + b * sin(a)]);
-      }
+  // Longitudinal joints have a separate flat pin in the outer half only.
+  function postPin(s, d) {
+    const { key, depth } = postLayout(s, d);
+    const a = d.r + s.fit / 2, b = d.r + depth - s.fit / 2;
+    return solid([[-key, a], [key, a], [key, b], [-key, b]], [], 20);
+  }
+  function post(s, d, side, len) {
+    // Work in bed coordinates, glue face at Z=0. All recesses open upward.
+    const { t, web, outer, inner, back, key, depth } = postLayout(s, d);
+    const male = side < 0, half = len / 2;
+    const w = male ? inner : outer, bed = male ? -d.postHalf : -back;
+    const pinned = s.joints && d.sections > 1;
+    const pinLength = pinned ? 10 + s.fit : 0;
+    const v = [], f = [];
+    function point(x, y, z) {
+      v.push(x, y, d.r - side * z);
+      return v.length / 3 - 1;
     }
-    corner(w - b, q - b, 0);
-    corner(-w + b, q - b, pi / 2);
-    path.push([-w, t], [-g, t], [-g, -t], [-w, -t]);
-    corner(-w + b, -q + b, pi);
-    corner(w - b, -q + b, 1.5 * pi);
-    path.push([w, -t], [g, -t], [g, t], [w, t]);
-    return solid(
-      path.map(([x, y]) => polar(x / d.r, d.r + y)),
-      s.joints && d.sections > 1 ? [pinProfile(s, d, s.fit)] : [],
-      len,
-    );
+    function quad(a, b, c, e) {
+      f.push(a, b, c, a, c, e);
+    }
+    function cap(path, holes, project, reverse = false) {
+      const pts = path.slice(), cuts = [];
+      for (const hole of holes) {
+        cuts.push(pts.length);
+        pts.push(...hole);
+      }
+      const ids = pts.map(([x, y]) => project(x, y));
+      const tris = earcut(pts.flat(), cuts, 2);
+      if (reverse) tris.reverse();
+      for (const index of tris) f.push(ids[index]);
+    }
+    // A rectangular boss (positive height) or pocket (negative height).
+    // For a pin recess omit the wall exactly on the cut end of the post.
+    const atFace = (x, y) => point(x, y, 0);
+    function feature(a, b, width, height, bevel = 0) {
+      const loop = inset => [
+        [-width + inset, a + inset], [width - inset, a + inset],
+        [width - inset, b - inset], [-width + inset, b - inset],
+      ];
+      const outline = loop(0);
+      let lower = outline.map(([x, y]) => atFace(x, y));
+      function rise(inset, z) {
+        const upper = loop(inset).map(([x, y]) => point(x, y, z));
+        for (let i = 0; i < 4; i++) {
+          if ((i === 0 && a === -half) || (i === 2 && b === half)) continue;
+          const j = (i + 1) % 4;
+          quad(lower[i], lower[j], upper[j], upper[i]);
+        }
+        lower = upper;
+      }
+      if (bevel) rise(0, height - bevel);
+      rise(bevel, height);
+      quad(...lower);
+      return outline;
+    }
+    const ledge = [];
+    for (let j = 0; j <= 6; j++) {
+      const x = web + (w - web) * j / 6;
+      ledge.push([x, side * (d.r - Math.sqrt((d.r + side * t) ** 2 - x ** 2))]);
+    }
+    // Chamfer both long edges at 30° from the print Z axis. Scale the cut
+    // down on thin lips so the side wall still reaches the panel groove.
+    const rise = min(1.6, (ledge[ledge.length - 1][1] - bed) * 0.65);
+    const foot = w - rise * Math.tan(pi / 6);
+    const rim = [[-web, 0], ...ledge.map(([x, z]) => [-x, z]),
+      [-w, bed + rise], [-foot, bed], [foot, bed], [w, bed + rise],
+      ...ledge.reverse(), [web, 0]];
+    const ends = [-half, half].map(y => rim.map(([x, z]) => point(x, y, z)));
+    for (let j = 1; j < rim.length; j++)
+      quad(ends[0][j - 1], ends[1][j - 1], ends[1][j], ends[0][j]);
+    const face = [];
+    for (const sign of [-1, 1]) {
+      const y = sign * half, end = rim.slice();
+      face.push([sign * web, y]);
+      if (pinned && !male) {
+        const m = key + s.fit, stop = y - sign * pinLength;
+        end.push([m, 0], [m, -depth], [-m, -depth], [-m, 0]);
+        face.push([sign * m, y], [sign * m, stop], [-sign * m, stop], [-sign * m, y]);
+        feature(min(y, stop), max(y, stop), m, -depth);
+      }
+      face.push([-sign * web, y]);
+      cap(end, [], (x, z) => point(x, y, z), sign > 0);
+    }
+    // Matching short keys locate the halves in both directions. Set them
+    // back from the pin recesses and bevel the tips to ease insertion.
+    const room = half - pinLength;
+    const offset = room - min(13, room / 2);
+    const centers = len >= 140 ? [-offset, 0, offset] : [-offset, offset];
+    const gap = male ? 0 : s.fit;
+    const h = min(1.5, depth - s.fit);
+    const holes = centers.map(y =>
+      feature(y - 2.8 - gap, y + 2.8 + gap, key + gap, male ? h : -h - gap, male ? 0.35 : 0));
+    cap(face, holes, atFace);
+    if (!male) f.reverse();
+    return { v: new Float32Array(v), f: new Uint32Array(f) };
   }
   function panel(s, d, image) {
     // The back is cylindrical. Two complete rows describe it exactly at this angular resolution.
@@ -446,7 +525,8 @@ function createModel(localize = value => value) {
           j = N + x + (y === H - 1 ? W : 0);
         const dist = min((0.5 - abs(u - 0.5)) * d.arc - d.groove, (0.5 - abs(t - 0.5)) * s.height);
         const edge = max(0, min(1, d.frame + 0.55 - dist));
-        const tone = data[4 * ((H - y - 1) * W + x)] / 255;
+        const sample = (H - y - 1) * W + x;
+        const tone = image.tones ? image.tones[sample] : data[4 * sample] / 255;
         const depth = s.thin + (s.thick - s.thin) * (1 - tone * (1 - edge));
         const r0 = d.r - d.edge * 0.5,
           r1 = r0 + depth;
@@ -596,9 +676,9 @@ function createModel(localize = value => value) {
       case 'top':
         return ring(s, d, part.type === 'top');
       case 'post':
-        return post(s, d);
+        return post(s, d, part.side, part.len);
       case 'pin':
-        return solid(pinProfile(s, d, 0), [], 20);
+        return postPin(s, d);
       case 'hub':
         if (s.joints) return socketMount(s, d);
         return solid(circle(0, 0, d.hub, 240), [circle(0, 0, s.bore * 0.5, 180)], s.ring);
@@ -612,10 +692,12 @@ function createModel(localize = value => value) {
     const d = dims(s);
     const sample = { ...d, arc: min(27, d.arc), frame: 2 };
     const image = { width: 64, height: 37, data: new Uint8Array(64 * 37 * 4).fill(255) };
-    const files = {
-      [localize('cita-test.stl')]: stl({ type: 'post', orient: 'z', file: localize('cita-test.stl') }, post(s, d, 18)),
-      'panel-test.stl': stl({ type: 'panel', file: 'panel-test.stl' }, panel(small, sample, image)),
-    };
+    const files = { 'panel-test.stl': stl({ type: 'panel', file: 'panel-test.stl' }, panel(small, sample, image)) };
+    for (const side of [-1, 1]) {
+      const file = localize(side < 0 ? 'cita-ic-test.stl' : 'cita-dis-test.stl');
+      const len = s.joints && d.sections > 1 ? 40 : 18;
+      files[file] = stl({ type: 'post', side, orient: 'x', file }, post(s, d, side, len));
+    }
     if (s.joints) {
       // Shorten only the span. The curvature, ramps, seats and clearance stay full size.
       const slice = { ...d, a: (s.width + 9) / d.r };
@@ -659,7 +741,12 @@ function createModel(localize = value => value) {
       const x = v[i] - lo[0],
         y = v[i + 1] - lo[1],
         z = v[i + 2] - lo[2];
-      if (part.orient === 'y' || (part.type === 'charm' && part.kind !== 'balloon')) {
+      if (part.type === 'post' && part.side === 1) {
+        // Rotate the outer half 180° so its recesses also face up.
+        pos[i] = part.orient === 'x' ? y : hi[0] - v[i];
+        pos[i + 1] = part.orient === 'x' ? x : y;
+        pos[i + 2] = hi[2] - v[i + 2];
+      } else if (part.orient === 'y' || (part.type === 'charm' && part.kind !== 'balloon')) {
         pos[i] = x;
         pos[i + 1] = y;
         pos[i + 2] = z;
@@ -713,6 +800,17 @@ function createModel(localize = value => value) {
     }
     return bytes;
   }
-  return { dims, charmKinds, parts, build, bounds, printSize, stl, pad, samples };
+  function calibration() {
+    // Triangulate in whole steps so collinear corners cannot produce sliver
+    // triangles that flip when converted to the STL's Float32 coordinates.
+    const profile = [[0, 0], [100, 0]];
+    for (let i = 10; i > 0; i--) {
+      profile.push([i * 10, i], [(i - 1) * 10, i]);
+    }
+    const sample = solid(profile, [], 20);
+    for (let i = 2; i < sample.v.length; i += 3) sample.v[i] *= 0.4;
+    return stl({ file: 'Luma-calibration.stl' }, sample);
+  }
+  return { dims, charmKinds, parts, build, bounds, printSize, stl, pad, samples, calibration };
 }
 const Model = createModel(translate);

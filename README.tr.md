@@ -12,17 +12,56 @@ Luma ile tarayıcıda avize tasarlayabilir, parçaları 3D baskı için STL olar
 4. Tasarımı daha sonra düzenlemek için projeyi JSON olarak kaydedin. Baskı için gereken parçaları seçip STL dosyalarını tek tek veya ZIP arşivi halinde indirin.
 5. STL dosyalarını dilimleyicide milimetre birimiyle açın. Tüm parçaları basmadan önce yönlerini ve katman önizlemesini kontrol edin.
 
+## Litofan önizlemesi
+
+Sağ üstte **Litofan** seçeneğini açın. **Görünürlük → Paneller** altında bir panel adına tıklayın. **Işık** düğmesini kapatıp paneli yandan inceleyin. Düğmeyi tekrar açtığınızda ışığın aynı kabartmadan nasıl geçtiğini görebilirsiniz. Tek panelde **Yüksek** önizleme kalitesi, STL için üretilen üçgenlerin tamamını kullanır. Diğer kalitelerde ve toplu görünümde performans için üçgen sayısı sınırlanır.
+
+Tek panelde kabartmaya tıkladığınızda duvar kalınlığını, ışık kaynağının merkezinden gelen ışının plastik içinde aldığı yolu ve bu ışının tahmini geçirgenliğini görürsünüz. Eğik ışınlarda kalınlık ve yol farklı olabilir. Simülasyon, ampulün üç noktasından gelen ışınların plastik içindeki yollarını hesaplar. Tek panelde ve ayrılmış parçalarda ışık panelin arkasında ortalanır. Birleşik görünümde avizedeki ampulün konumu kullanılır.
+
+Litofan ayarlarında ışık şiddeti, renk ve filament opaklığı yalnızca önizlemeyi etkiler. Opaklığı %100’de bıraktığınızda simülasyon, etkin profilin ölçümlerini veya profil yoksa varsayılan ışık kaybı modelini kullanır. 4 mm’den uzun ışık yollarında son iki ölçümden tahmin yapılır. Baskı katmanlarındaki saçılma modellenmez.
+
+## Fotoğraftaki ton geçişlerini düzenleme
+
+**Panel desenleri → Panelleri düzenle** bölümünde fotoğrafı seçin. Tek fotoğraf panelini incelerken **Litofan ayarları → Fotoğraf ve STL** altında aynı ayarlara ulaşabilirsiniz. Değişiklikler seçili panelin kabartmasına, katman kesitlerine ve STL dosyasına yansır.
+
+- **Gamma** orta tonların kalınlığını değiştirir. 1,00’ın üzerinde orta tonlar incelip daha çok ışık geçirir. Siyah ve beyazın kalınlık sınırları korunur.
+- **Akıllı yumuşatma** komşu yüzeylerdeki küçük kalınlık farklarını azaltırken belirgin kenarları korur. Ayrıntı kaybını kontrol etmek için düşük bir değerle başlayın.
+
+Eski projeler gamma 1,00 ve yumuşatma %0 ile açılır. Profil uygulanmadığı sürece bu değerler mevcut geometriyi korur.
+
+## Filament kalibrasyonu
+
+1. **Panel desenleri → Filament kalibrasyonu → Test parçasını indir** yoluyla STL’yi alın. 100 × 4 × 20 mm boyutundaki parçayı panelle aynı filament ve dilimleyici ayarlarını kullanarak dik basın. Her biri 10 mm genişliğindeki on basamağın kalınlıkları 0,4 mm’den 4,0 mm’ye çıkar.
+2. Işığı ve sensörü sabitleyin, çevreden gelen ışığı engelleyin. Önce parça olmadan ölçün. Ardından parçayı kaydırarak her basamağın ortasından geçen ışığı ölçün. Aynı birimi kullanın. Yüzde giriyorsanız parçasız ölçüme 100 yazın. Değerlerin tümü pozitif olmalı ve kalınlık arttıkça azalmalıdır.
+3. Profile ad verip **Profili uygula** düğmesine basın. Luma tüm panellerde ölçülen geçirgenliğe göre gri tonları seçtiğiniz kalınlık sınırları arasında yeniden dağıtır. Profil projeyle birlikte kaydedilir. Başka bir projede kullanmak için **Profili indir** ve **Profil aç** düğmelerini kullanın. **Profili kaldır** varsayılan hesaba döner.
+
+## Fotoğraf panelini katman katman inceleme
+
+Fotoğraf yüklü bir paneli tek başına açın ve parça adının yanındaki **Katmanlar** düğmesine basın. Katman yüksekliği başlangıçta 0,12 mm’dir. Sağdaki iki tutamacı sürükleyin veya doğrudan katman numaralarını yazın. Numaraların altında tabladan ölçülen yükseklik görünür. **Tek katman** seçili üst katmanı üstten gösterir. Tutamaç üzerinde fare tekerleğiyle veya tutamaç seçiliyken yön tuşlarıyla ilerleyebilirsiniz.
+
+Kesitler, STL geometrisinin her katmanın orta yüksekliğinde kesilmesiyle hesaplanır. Son katman panel yüksekliğinde biter. Geniş aralıklarda üst katmanın altındaki bölüm, performans için kesilmiş gövde olarak çizilir. Bu görünüm nozül yolları ve dolgu deseni üretmez. Katman yüksekliği sadece önizlemeyi etkiler.
+
+## İki parçalı dikey çıtalar
+
+**Görünürlük → Çıtalar** altında bir iç veya dış çıta seçin. **İki yarıyı indir** aynı numaralı iki STL’yi tek ZIP dosyasında verir. Yanındaki indirme simgesi yalnızca seçili yarıyı indirir. Tam proje arşivinde çiftler `02-Citalar` klasöründedir.
+
+1. İç ve dış çıtayı STL’deki yönlerinde, düz sırtları tablaya gelecek şekilde yatay basın. Çıkıntı ve yuvalar yukarı bakar. Uzun kenarlardaki pahlar dikey baskı ekseniyle 30°, tablayla 60° açı yapar. Önce **Bağlantı parçaları → Geçme testini indir** ile kısa örnekleri deneyin.
+2. İç çıtadaki kılavuzları dış çıtadaki yuvalara oturtun. Uçların aynı hizada olduğunu ve panelin iki yandaki kanallarda serbestçe kaydığını kontrol edin. Gerekirse **Geçme payı** ayarını değiştirip iki parçayı yeniden üretin.
+3. Parçaları ayırıp düz birleşim yüzeylerine ince bir kat yapıştırıcı sürün. Kanallara ve pim yuvalarına taşırmadan birleştirin. Yapıştırıcı sertleşene kadar uçları hizada tutun.
+
+**Uzun çıtaları otomatik böl** açıkken tabla kenar payı düşüldükten sonra X veya Y yönüne sığmayan çıtalar eşit uzunluklara bölünür. Her bölüm için ayrı bir iç ve dış parça üretilir. Gizli montaj geçmeleri açıksa boy ekleri için ayrıca düz pim verilir.
+
 ## Gizli montaj geçmeleri
 
 **Bağlantı parçaları → Gizli montaj geçmeleri** yeni tasarımlarda açıktır. Daha önce kaydedilen projelerde eski düz uçları korumak için kapalıdır. Geçme ayarını değiştirdiğinizde birbirine oturan parçaları aynı ayarlarla yeniden dışa aktarın.
 
 1. **Geçme testini indir** ile kısa örnekleri alın. Halka örneğini iki kez basın. Uçları yukarıdan birbirine geçirin, çıtayı ortak yuvaya oturtun ve paneli kanalında deneyin. Sıkıysa **Geçme payı** değerini artırın. Gevşekse azaltın.
 2. Alt ve üst halkaları STL yönünde, yuvalar yukarı bakacak şekilde basın. Kırlangıç kuyruğu geçmeler düz tabandan başlar. Üst halkayı birleştirirken kolları da duy yuvasına yukarıdan geçirin.
-3. Bölünmüş çıtalarda 20 mm’lik pimi her iki parçaya 10’ar mm sokun. Çıtaları alt halkaya yerleştirin, panelleri kanallardan aşağı kaydırın. Üst halkayı ters çevirip çıtalara oturtun.
+3. Boy eklerinde 20 mm’lik düz pimi dış çıtaların uçlarındaki kanallara 10’ar mm sokun. Çıtaları alt halkaya yerleştirin, panelleri kanallardan aşağı kaydırın. Üst halkayı ters çevirip çıtalara oturtun.
 
 Geçmeler montajı hizalar. Önce yapıştırmadan deneyin. Bağlantıların yük ve ısı dayanımı fiziksel olarak doğrulanmadı. Prototipi yalnızca bu geçmelere güvenerek asmayın.
 
-Geometri testleri için proje dizininde `node --test tests/joints.test.cjs` çalıştırın.
+Geometri, litofan ve katman testleri için proje dizininde `node --test tests/*.test.cjs` çalıştırın.
 
 ## Yerel kurulum
 
@@ -43,5 +82,7 @@ WebGL destekli bir tarayıcıda [localhost:8000](http://localhost:8000/) adresin
 | `index.html`, `style.css` | Arayüz ve sayfa düzeni |
 | `app.js`, `i18n.js` | Proje ayarları, Türkçe ve İngilizce metinler |
 | `geometry.js`, `patterns.js` | Parça geometrisi ve yüzey desenleri |
+| `tones.js`, `calibration.js` | Ton düzeltme, yumuşatma ve filament profili |
+| `lithophane.js`, `slicer.js` | Işık geçirgenliği ve katman kesitleri |
 | `preview.js`, `export.js` | 3D önizleme, STL ve ZIP çıktıları |
 | `vendor/` | Kütüphaneler ve lisansları |
