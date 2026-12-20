@@ -45,7 +45,9 @@ Kesitler, STL geometrisinin her katmanın orta yüksekliğinde kesilmesiyle hesa
 
 **Görünürlük → Çıtalar** altında bir iç veya dış çıta seçin. **İki yarıyı indir** aynı numaralı iki STL’yi tek ZIP dosyasında verir. Yanındaki indirme simgesi yalnızca seçili yarıyı indirir. Tam proje arşivinde çiftler `02-Citalar` klasöründedir.
 
-1. İç ve dış çıtayı STL’deki yönlerinde, düz sırtları tablaya gelecek şekilde yatay basın. Çıkıntı ve yuvalar yukarı bakar. Uzun kenarlardaki pahlar dikey baskı ekseniyle 30°, tablayla 60° açı yapar. Önce **Bağlantı parçaları → Geçme testini indir** ile kısa örnekleri deneyin.
+**Bağlantı parçaları → Çıta kenarları** altında uzun kenarlar için **Pah (30°)** veya **Radyüs** seçin. Pah yüksekliği varsayılan olarak 1,6 mm’dir. Açı dikey baskı ekseninden ölçülür. Radyüs için çapı girin. Örneğin Ø 4 mm, 2 mm yarıçap verir. Tam yuvarlatma ilk katmanlarda destek gerektirebilir. **30° taban pahı** seçeneğiyle yay, tablaya yakın kısımda düz bir pahlı yüzeye bağlanır. Çıta kesiti ölçüyü sınırlarsa uygulanan iç ve dış ölçüler ayarın altında görünür.
+
+1. İç ve dış çıtayı STL’deki yönlerinde, düz sırtları tablaya gelecek şekilde yatay basın. Çıkıntı ve yuvalar yukarı bakar. Önce **Bağlantı parçaları → Geçme testini indir** ile kısa örnekleri deneyin.
 2. İç çıtadaki kılavuzları dış çıtadaki yuvalara oturtun. Uçların aynı hizada olduğunu ve panelin iki yandaki kanallarda serbestçe kaydığını kontrol edin. Gerekirse **Geçme payı** ayarını değiştirip iki parçayı yeniden üretin.
 3. Parçaları ayırıp düz birleşim yüzeylerine ince bir kat yapıştırıcı sürün. Kanallara ve pim yuvalarına taşırmadan birleştirin. Yapıştırıcı sertleşene kadar uçları hizada tutun.
 

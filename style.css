@@ -1109,6 +1109,10 @@ h3 {
   gap: 8px;
   white-space: nowrap;
   pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+#measures:has(~ #single:not([hidden])) {
+  margin-bottom: 56px;
 }
 #measures span {
   padding: 7px 10px;
@@ -1549,6 +1553,9 @@ progress {
   #measures {
     bottom: 54px;
   }
+  #measures:has(~ #single:not([hidden])) {
+    margin-bottom: 47px;
+  }
   #visibility {
     top: 52px;
     max-height: calc(100% - 108px);
@@ -1745,6 +1752,16 @@ progress {
   #single:not([hidden]) ~ #viewCube,
   #measures:not([hidden]) ~ #viewCube {
     bottom: calc(var(--inset) + 100px);
+  }
+  #measures:has(~ #single:not([hidden])) span {
+    font-size: 10px;
+    padding: 5px;
+  }
+}
+@container (max-width: 405px) {
+  #measures:has(~ #single:not([hidden])) {
+    left: calc(50% + 38px);
+    gap: 4px;
   }
 }
 @container (max-width: 560px) {

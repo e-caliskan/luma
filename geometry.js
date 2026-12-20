@@ -406,11 +406,33 @@ function createModel(localize = value => value) {
     const a = d.r + s.fit / 2, b = d.r + depth - s.fit / 2;
     return solid([[-key, a], [key, a], [key, b], [-key, b]], [], 20);
   }
+  // Limit each half independently, retaining the groove wall and a broad flat back.
+  function postEdge(s, d, side) {
+    const { t, web, outer, inner, back, key, depth } = postLayout(s, d);
+    const w = side < 0 ? inner : outer, bed = side < 0 ? -d.postHalf : -back;
+    const ledgeZ = x => side * (d.r - Math.sqrt((d.r + side * t) ** 2 - x ** 2));
+    const rounded = s.postEdge === 'radius';
+    const requested = rounded ? (s.edgeDiameter ?? 3.2) / 2 : (s.chamferHeight ?? 1.6);
+    const rise = min(requested, (ledgeZ(w) - bed) * 0.65, w * 0.4);
+    return { w, bed, web, key, depth, ledgeZ, rounded, requested, rise };
+  }
+  // Right corner from the bed to the vertical wall. A 30° lead-in joins
+  // the circle tangentially halfway up, keeping the specified arc radius.
+  function postCorner({ w, bed, rounded, rise }, ramp) {
+    if (!rounded) return [[w - rise * Math.tan(pi / 6), bed], [w, bed + rise]];
+    const corner = [], steps = ramp ? 6 : 18;
+    if (ramp) corner.push([w - rise * (1 - cos(pi / 6) + 0.5 * Math.tan(pi / 6)), bed]);
+    for (let i = steps; i >= 0; i--) {
+      const a = i * pi / 36;
+      corner.push([w - rise * (1 - cos(a)), bed + rise * (1 - sin(a))]);
+    }
+    return corner;
+  }
   function post(s, d, side, len) {
     // Work in bed coordinates, glue face at Z=0. All recesses open upward.
-    const { t, web, outer, inner, back, key, depth } = postLayout(s, d);
+    const edge = postEdge(s, d, side);
+    const { w, web, key, depth, ledgeZ } = edge;
     const male = side < 0, half = len / 2;
-    const w = male ? inner : outer, bed = male ? -d.postHalf : -back;
     const pinned = s.joints && d.sections > 1;
     const pinLength = pinned ? 10 + s.fit : 0;
     const v = [], f = [];
@@ -459,14 +481,11 @@ function createModel(localize = value => value) {
     const ledge = [];
     for (let j = 0; j <= 6; j++) {
       const x = web + (w - web) * j / 6;
-      ledge.push([x, side * (d.r - Math.sqrt((d.r + side * t) ** 2 - x ** 2))]);
+      ledge.push([x, ledgeZ(x)]);
     }
-    // Chamfer both long edges at 30° from the print Z axis. Scale the cut
-    // down on thin lips so the side wall still reaches the panel groove.
-    const rise = min(1.6, (ledge[ledge.length - 1][1] - bed) * 0.65);
-    const foot = w - rise * Math.tan(pi / 6);
+    const corner = postCorner(edge, s.radiusRamp);
     const rim = [[-web, 0], ...ledge.map(([x, z]) => [-x, z]),
-      [-w, bed + rise], [-foot, bed], [foot, bed], [w, bed + rise],
+      ...corner.map(([x, z]) => [-x, z]).reverse(), ...corner,
       ...ledge.reverse(), [web, 0]];
     const ends = [-half, half].map(y => rim.map(([x, z]) => point(x, y, z)));
     for (let j = 1; j < rim.length; j++)
@@ -811,6 +830,6 @@ function createModel(localize = value => value) {
     for (let i = 2; i < sample.v.length; i += 3) sample.v[i] *= 0.4;
     return stl({ file: 'Luma-calibration.stl' }, sample);
   }
-  return { dims, charmKinds, parts, build, bounds, printSize, stl, pad, samples, calibration };
+  return { dims, postEdge, charmKinds, parts, build, bounds, printSize, stl, pad, samples, calibration };
 }
 const Model = createModel(translate);

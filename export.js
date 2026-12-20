@@ -252,6 +252,9 @@ const Downloads = (() => {
     one,
     postPair,
     check,
+    printSize(key) {
+      return rows.find(p => p.key === key)?.size;
+    },
     updateLabels() {
       const parts = Model.parts(state);
       rows.forEach((row, i) => {

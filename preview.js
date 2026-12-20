@@ -177,6 +177,7 @@ const Studio = (() => {
     panX = 0,
     panY = 0,
     panelShift = 0,
+    rulerShift = 0,
     dim = false;
   let extent = 0,
     center = 0,
@@ -574,10 +575,8 @@ const Studio = (() => {
     updateLighting();
     applyVisibility();
     $('single').hidden = !single;
-    $('ruler').disabled = !!single || exploded;
     $('separated').setAttribute('aria-pressed', exploded || !!single);
     $('assembled').setAttribute('aria-pressed', !exploded && !single);
-    fit();
     updateLabels();
   }
   function updateLabels() {
@@ -590,13 +589,37 @@ const Studio = (() => {
       parts.map((p) => '<option value="' + p.key + '">' + p.name + '</option>').join('');
     $('partSelect').value = single;
     $('getPair').hidden = !parts.some(p => p.key === single && p.type === 'post');
+    updateMeasures();
+    fit();
     render();
+  }
+  function updateMeasures() {
+    const ruler = $('ruler'), measures = $('measures');
+    ruler.disabled = exploded && !single;
+    measures.hidden = !dim || ruler.disabled;
+    ruler.setAttribute('aria-pressed', !measures.hidden);
+    if (measures.hidden) return;
+
+    // Use the STL orientation even when the part is rotated or sliced in the preview.
+    const labels = single
+      ? Downloads.printSize(single).map((size, i) =>
+          'XYZ'[i] + ' ' + (+size.toFixed(1)).toLocaleString(I18n.lang) + ' mm')
+      : [
+          'Ø ' + state.diameter + ' mm',
+          'Panel ' + state.height + ' mm',
+          translate('Gövde') + ' ' + (state.height + state.gap + 2 * state.ring) + ' mm',
+        ];
+    measures.replaceChildren(...labels.map(label => {
+      const span = document.createElement('span');
+      span.textContent = label;
+      return span;
+    }));
   }
   function applyPan(W, H) {
     // Shift the projection so rotation stays centered on the model and picking follows it.
-    const x = panX * W - panelShift;
-    camera.setViewOffset(W, H, -x, -panY * H, W, H);
-    $('floor').style.translate = `${x}px ${panY * H}px`;
+    const x = panX * W - panelShift, y = panY * H - rulerShift;
+    camera.setViewOffset(W, H, -x, -y, W, H);
+    $('floor').style.translate = `${x}px ${y}px`;
   }
   function panBy(dx, dy) {
     const W = el.clientWidth, H = el.clientHeight;
@@ -620,7 +643,15 @@ const Studio = (() => {
     const phone = W < 640;
     const reserveTools = single && (simulationActive() || slicer.active || single.startsWith('post'));
     const inspection = reserveTools ? Math.max(0.36, Math.min(0.61, 1 - 204 / H)) : 0.61;
-    const occupancy = single ? inspection : exploded ? 0.63 : phone ? 0.61 : 0.677;
+    let occupancy = single ? inspection : exploded ? 0.63 : phone ? 0.61 : 0.677;
+    rulerShift = 0;
+    if (single && dim) {
+      // Lift the model just enough to clear the readout before reducing its scale.
+      const bottom = H - $('measures').offsetTop + 10;
+      const top = $('projection').parentElement.getBoundingClientRect().bottom - el.getBoundingClientRect().top + 8;
+      occupancy = Math.min(occupancy, Math.max(0.25, (H - top - bottom) / H));
+      rulerShift = Math.max(0, bottom - H * (1 - occupancy) / 2);
+    }
     const available = Math.min(W * (phone ? 0.78 : 0.72), (W - reserved) * 0.9);
     extent = Math.max(
       height / occupancy,
@@ -727,18 +758,6 @@ const Studio = (() => {
     }
     drawCube(camera.quaternion);
     $('zoom').textContent = Math.round(zoom * 100) + '%';
-    const m = $('measures');
-    m.hidden = !dim || exploded || !!single;
-    if (!m.hidden) {
-      m.innerHTML =
-        '<span>Ø ' +
-        state.diameter +
-        ' mm</span><span>Panel ' +
-        state.height +
-        ' mm</span><span>' + translate('Gövde') + ' ' +
-        (state.height + state.gap + 2 * state.ring) +
-        ' mm</span>';
-    }
   }
   function stop() {
     cancelAnimationFrame(snapFrame);
@@ -943,8 +962,11 @@ const Studio = (() => {
   };
   $('ruler').onclick = () => {
     dim = !dim;
-    $('ruler').setAttribute('aria-pressed', dim);
-    render();
+    updateMeasures();
+    if (single) {
+      fit();
+      render();
+    }
   };
   $('spin').onclick = () => {
     if (rotate) {
