@@ -48,6 +48,7 @@
       <section id="studio" aria-label="Avize önizlemesi">
         <div id="floor"></div>
         <div id="view"></div>
+        <div id="lithoProbe" role="status" hidden></div>
         <div id="measures" hidden></div>
         <div class="views float" role="group" aria-label="Görünüm">
           <button id="assembled" aria-pressed="true"><i data-lucide="box"></i>3B Görünüm</button>
@@ -61,14 +62,69 @@
             <i data-lucide="chevron-down"></i>
           </label>
         </div>
-        <button class="float" id="light" aria-pressed="true" title="Aydınlatmayı değiştir">
-          <i data-lucide="lightbulb"></i><span>Işık</span><b class="toggle"></b>
-        </button>
+        <div class="float lighting">
+          <button id="litho" aria-pressed="false" title="Litofan simülasyonu">
+            <i data-lucide="image"></i><span>Litofan</span>
+          </button>
+          <button class="icon" id="lithoSettings" aria-label="Litofan ayarları" title="Litofan ayarları"
+                  aria-expanded="false" aria-controls="lithoOptions" hidden>
+            <i data-lucide="sliders-horizontal"></i>
+          </button>
+          <div class="line"></div>
+          <button id="light" aria-pressed="true" title="Aydınlatmayı değiştir" aria-label="Işık">
+            <i data-lucide="lightbulb"></i><span>Işık</span><b class="toggle"></b>
+          </button>
+          <div class="float" id="lithoOptions" hidden>
+            <div><strong>Litofan ayarları</strong>
+              <button class="icon" id="lithoReset" title="Işık ayarlarını sıfırla" aria-label="Işık ayarlarını sıfırla"><i data-lucide="rotate-ccw"></i></button>
+              <button class="icon" id="lithoClose" title="Kapat" aria-label="Kapat"><i data-lucide="x"></i></button>
+            </div>
+            <label for="lithoPower">Işık şiddeti<output for="lithoPower"></output></label>
+            <input type="range" id="lithoPower" min="10" max="250" step="5" value="100" />
+            <label for="lithoDensity">Filament opaklığı<output for="lithoDensity"></output></label>
+            <input type="range" id="lithoDensity" min="50" max="150" step="5" value="100" />
+            <label for="lithoTint">Işık rengi
+              <select id="lithoTint">
+                <option value="warm">Sıcak</option>
+                <option value="neutral">Doğal</option>
+                <option value="cool">Soğuk</option>
+              </select>
+            </label>
+            <p>Tek panelde kalınlığı ve ışık yolunu ölçmek için kabartmaya tıkla.</p>
+            <p>Yaklaşık önizleme. Gerçek sonuç filamente ve ampule göre değişir.</p>
+          </div>
+        </div>
         <div id="single" class="float" hidden>
-          <select id="partSelect" aria-label="Parça seç"></select
-          ><button class="icon" id="getPart" title="Seçili parçayı indir">
+          <select id="partSelect" aria-label="Parça seç"></select>
+          <button id="sliceToggle" aria-pressed="false" title="Katman önizlemesi" hidden>
+            <i data-lucide="layers-2"></i><span>Katmanlar</span>
+          </button>
+          <button class="icon" id="getPart" title="Seçili parçayı indir">
             <i data-lucide="download"></i></button
           ><button id="exitInspection" class="icon" title="İncelemeyi kapat"><i data-lucide="x"></i></button>
+        </div>
+        <div id="sliceOptions" class="float" hidden>
+          <label for="sliceStep">Katman yüksekliği</label>
+          <div><input id="sliceStep" inputmode="decimal" value="0,12" aria-label="Katman yüksekliği" /> mm</div>
+          <button id="oneSlice" aria-pressed="false" title="Tek katman" aria-label="Tek katman">
+            <i data-lucide="square-stack"></i><span>Tek katman</span>
+          </button>
+          <button class="icon" id="allSlices" title="Tüm katmanları göster" aria-label="Tüm katmanları göster">
+            <i data-lucide="rotate-ccw"></i>
+          </button>
+        </div>
+        <div id="sliceRail" hidden>
+          <div id="sliceTrack">
+            <div id="sliceFill"></div>
+            <div class="slice-stop" id="sliceTop">
+              <div><input id="topNumber" inputmode="numeric" aria-label="Üst katman" /><output></output></div>
+              <button role="slider" aria-orientation="vertical" aria-label="Üst katman"></button>
+            </div>
+            <div class="slice-stop" id="sliceBottom">
+              <div><input id="bottomNumber" inputmode="numeric" aria-label="Alt katman" /><output></output></div>
+              <button role="slider" aria-orientation="vertical" aria-label="Alt katman"></button>
+            </div>
+          </div>
         </div>
         <div id="viewCube" hidden>
           <svg viewBox="-56 -56 112 112" aria-hidden="true"></svg>
@@ -133,6 +189,8 @@
     <script src="i18n.js"></script>
     <script src="geometry.js"></script>
     <script src="patterns.js"></script>
+    <script src="lithophane.js"></script>
+    <script src="slicer.js"></script>
     <script src="view-cube.js"></script>
     <script src="preview.js"></script>
     <script src="app.js"></script>

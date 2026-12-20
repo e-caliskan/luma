@@ -12,6 +12,20 @@ Design a chandelier in your browser and export its parts as printable STL files.
 4. Save a JSON project to edit the design later. For printing, select the parts you need and download individual STLs or a ZIP archive.
 5. Open the STLs in your slicer using millimetres. Check the orientation and layer preview before printing the entire set.
 
+## Lithophane preview
+
+Enable **Lithophane** at the top right and click a panel name under **Visibility → Panels**. Turn **Light** off and rotate the panel to see the relief in profile. Turn it back on to see light pass through the same solid. **High** quality in single-panel inspection uses the full STL triangle mesh. Other quality levels and multi-panel views limit the triangle count for performance.
+
+Click the relief in single-panel view to inspect wall thickness, the central ray's path through plastic and its estimated transmission. Oblique rays can travel a different distance from the wall thickness. The renderer traces three samples along the bulb axis. Individual and separated panels use a centered backlight. The assembled view uses the chandelier bulb position.
+
+Use the settings icon next to **Lithophane** to adjust light intensity, light color and filament opacity. Percentages are relative to the defaults. The absorption model is approximate, without calibration for a specific filament or scattering between printed layers. Simulation controls leave the STL and project file unchanged.
+
+## Inspect photo panels by layer
+
+Open a photo panel on its own and select **Layers** beside the part name. Layer height defaults to 0.12 mm. Drag the two handles on the right or enter layer numbers directly. The labels show height above the print bed. **Single layer** shows the selected upper layer from above. Use the mouse wheel over a handle or the arrow keys with a handle focused to step through individual layers.
+
+The preview intersects the STL geometry at the midpoint of each layer. The last layer ends at the panel height. Wide ranges display a clipped solid below the active layer to keep memory usage bounded. This preview does not generate nozzle paths or infill patterns. Layer height affects the preview only.
+
 ## Concealed joints
 
 **Connectors → Concealed joints** is on for new designs. Older projects keep their original flat ends until you enable it. After changing joint settings, export all mating parts with the same settings.
@@ -22,7 +36,7 @@ Design a chandelier in your browser and export its parts as printable STL files.
 
 These joints align the parts. Dry-fit before bonding. The prototype has not been physically tested for load capacity or heat resistance. Do not rely on these joints alone for suspension.
 
-Run `node --test tests/joints.test.cjs` in the project directory to check the geometry.
+Run `node --test tests/*.test.cjs` in the project directory to check geometry, lithophanes and layer sections.
 
 ## Run locally
 
