@@ -12,13 +12,39 @@ Luma ile tarayıcıda avize tasarlayabilir, parçaları 3D baskı için STL olar
 4. Tasarımı daha sonra düzenlemek için projeyi JSON olarak kaydedin. Baskı için gereken parçaları seçip STL dosyalarını tek tek veya ZIP arşivi halinde indirin.
 5. STL dosyalarını dilimleyicide milimetre birimiyle açın. Tüm parçaları basmadan önce yönlerini ve katman önizlemesini kontrol edin.
 
+## Baskı ayarları
+
+**Nozzle çapı** ve **En ince panel bölgesi** yeni projelerde 0,4 mm’dir. Seçtiğiniz nozzle çapı (0,2 / 0,4 / 0,6 / 0,8 mm) panel kalınlığının alt sınırını belirler. Kalınlık önceki alt sınırdaysa yeni sınıra geçer. Elle seçtiğiniz daha yüksek kalınlıklar korunur. Kaydedilmiş projeler kendi kalınlıklarıyla açılır.
+
+**STL çözünürlüğü** panel yüzeyindeki örnekleme aralığıdır. Baskı ayarlarında veya STL indirme ekranında 0,01 ile 1 mm arasında 0,01 mm adımlarla değiştirin. Varsayılan değer 0,5 mm’dir. Aralık küçüldükçe dosya büyür. Kaydırıcının altında panel başına dosya boyutunu görebilirsiniz. 400 MB ve üzerindeki panelleri masaüstü Chrome veya Edge’de her panelin kendi indirme düğmesiyle ayrı ayrı kaydedin.
+
+## Panelden test baskısı alma
+
+1. **Baskı ayarları → Panel test baskısı** seçeneğini açın. Tek bir paneli incelerken **Test baskısı** düğmesini de kullanabilirsiniz.
+2. Üst sıradan paneli seçin. Kutuyu sürükleyin, köşelerinden boyutlandırın veya ölçüleri milimetreyle girin. **Soldan** ve **Üstten** değerleri kutunun sol üst köşesini belirler. Genişlik panelin yayı boyunca ölçülür.
+3. **STL olarak indir** ile yalnızca seçili bölgeyi kaydedin. Dosya adı panel numarasını, boyutları ve konumu içerir. Parçayı dik basın.
+
+Örnek panelin kavisini, desen ölçeğini, kalınlık ayarlarını ve STL çözünürlüğünü korur. Çerçeve yalnızca seçime giren yerlerde bulunur. Test baskısı projeyi değiştirmez.
+
 ## Litofan önizlemesi
 
-Sağ üstte **Litofan** seçeneğini açın. **Görünürlük → Paneller** altında bir panel adına tıklayın. **Işık** düğmesini kapatıp paneli yandan inceleyin. Düğmeyi tekrar açtığınızda ışığın aynı kabartmadan nasıl geçtiğini görebilirsiniz. Tek panelde **Yüksek** önizleme kalitesi, STL için üretilen üçgenlerin tamamını kullanır. Diğer kalitelerde ve toplu görünümde performans için üçgen sayısı sınırlanır.
+Sağ üstte **Litofan** seçeneğini açın. **Görünürlük → Paneller** altında bir panel adına tıklayın. **Işık** düğmesini kapatıp paneli yandan inceleyin. Düğmeyi tekrar açtığınızda ışığın aynı kabartmadan nasıl geçtiğini görebilirsiniz. Normal görünüm ışık kaybını yerel kalınlıktan tahmin eder. Her iki görünümde de incelen bölgeler daha çok ışık geçirir.
+
+Tek panelde **Yüksek** kalite ve katman görünümü, çok yoğun modellerde yaklaşık iki milyon yüzey örneğiyle sınırlıdır. Bu durumda çözünürlük ayarının altında bir uyarı görünür. STL dosyası seçilen aralıkla üretilir.
 
 Tek panelde kabartmaya tıkladığınızda duvar kalınlığını, ışık kaynağının merkezinden gelen ışının plastik içinde aldığı yolu ve bu ışının tahmini geçirgenliğini görürsünüz. Eğik ışınlarda kalınlık ve yol farklı olabilir. Simülasyon, ampulün üç noktasından gelen ışınların plastik içindeki yollarını hesaplar. Tek panelde ve ayrılmış parçalarda ışık panelin arkasında ortalanır. Birleşik görünümde avizedeki ampulün konumu kullanılır.
 
 Litofan ayarlarında ışık şiddeti, renk ve filament opaklığı yalnızca önizlemeyi etkiler. Opaklığı %100’de bıraktığınızda simülasyon, etkin profilin ölçümlerini veya profil yoksa varsayılan ışık kaybı modelini kullanır. 4 mm’den uzun ışık yollarında son iki ölçümden tahmin yapılır. Baskı katmanlarındaki saçılma modellenmez.
+
+## Fotoğrafı döndürme ve kırpma
+
+**Panel desenleri → Panelleri düzenle** bölümünde fotoğraflı bir panel seçin. Fotoğrafın altındaki oklarla 90° sola veya sağa döndürün. Yanlarındaki düğmelerle yatay veya dikey çevirin. Ufku düzeltmek için **İnce döndürme** ayarını kullanın.
+
+Yeni fotoğraflarda **Sığdır** seçilidir. Fotoğrafın tamamı çerçevenin ve çıta kanallarının içinde kalan görünür alana yerleşir. Fotoğrafla bu alanın oranları farklıysa iki kenarda açık renkli boşluk kalır. **Doldur** boşlukları gidermek için fotoğrafın kenarlarını kırpar. İki düğme de fotoğrafı ortalar ve döndürme açısını koruyarak yakınlaştırmayı 1× yapar. Panoramik yayma, tüm panellerin görünür alanlarını birlikte doldurur.
+
+**Kırp** düğmesi fotoğrafın tamamını renkli gösterir. Çerçeveyi sürükleyin veya köşelerinden boyutlandırın. Çerçevenin iç alanının en-boy oranı korunur. **Bitti** ile litofan görünümüne dönün. Bu görünümde fotoğrafı sürükleyebilir ve tekerlekle 8 kata kadar yakınlaştırabilirsiniz.
+
+Araç çubuğunun sonundaki düğme yönü ve kadrajı sıfırlar. Ton ayarları ve panel yazısı korunur. **Uygula** ile değişiklikleri projeye aktarın. Proje dosyası, fotoğrafı ve düzenleme ayarlarını ayrı sakladığından kırpılan alanları daha sonra geri getirebilirsiniz.
 
 ## Fotoğraftaki ton geçişlerini düzenleme
 
@@ -84,7 +110,9 @@ WebGL destekli bir tarayıcıda [localhost:8000](http://localhost:8000/) adresin
 | `index.html`, `style.css` | Arayüz ve sayfa düzeni |
 | `app.js`, `i18n.js` | Proje ayarları, Türkçe ve İngilizce metinler |
 | `geometry.js`, `patterns.js` | Parça geometrisi ve yüzey desenleri |
+| `photo-editor.js` | Panel fotoğrafını döndürme, çevirme ve kırpma |
 | `tones.js`, `calibration.js` | Ton düzeltme, yumuşatma ve filament profili |
 | `lithophane.js`, `slicer.js` | Işık geçirgenliği ve katman kesitleri |
 | `preview.js`, `export.js` | 3D önizleme, STL ve ZIP çıktıları |
+| `panel-test.js` | Panelden test baskısı için bölge seçimi |
 | `vendor/` | Kütüphaneler ve lisansları |

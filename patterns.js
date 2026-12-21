@@ -307,29 +307,77 @@ const Art = (() => {
     }
     return reduced.get(img);
   }
-  function map(s, id, w, h, preview = false) {
-    const c = canvas(w, h),
-      g = c.getContext('2d', { willReadFrequently: true }),
-      p = options(s, id);
+  // Use the same opening as shading() and the STL's depthAt(). The parts of
+  // the panel inside the posts and the solid border carry no photo detail.
+  function photoLayout(s, p, d, zoom = p.zoom) {
+    const img = images.get(p.src);
+    const panelW = d.arc - 2 * (d.frame + d.groove);
+    const span = p.wrap ? panelW * s.count : panelW;
+    const spanH = s.height - 2 * d.frame;
+    const turns = p.turns || 0;
+    const iw = turns % 2 ? img.height : img.width, ih = turns % 2 ? img.width : img.height;
+    const angle = (p.tilt || 0) * Math.PI / 180;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    // Fit projects the photo onto the opening. Fill projects the opening
+    // onto the photo axes so even the corners of a tilted crop are covered.
+    const extentX = cos * span + Math.abs(sin) * spanH;
+    const extentY = cos * spanH + Math.abs(sin) * span;
+    const fit = !p.wrap && p.placement === 'contain';
+    const scale = zoom * (fit
+      ? Math.min(span / (cos * iw + Math.abs(sin) * ih), spanH / (cos * ih + Math.abs(sin) * iw))
+      : Math.max(extentX / iw, extentY / ih));
+    const width = iw * scale, height = ih * scale;
+    const extraX = Math.max(0, width - extentX), extraY = Math.max(0, height - extentY);
+    const x = extraX * p.x / 200, y = extraY * p.y / 200;
+    return {
+      span, spanH, panelW, width, height, extraX, extraY, angle, cos, sin, turns, zoom,
+      cx: cos * x - sin * y, cy: sin * x + cos * y,
+      boundsW: cos * width + Math.abs(sin) * height,
+      boundsH: cos * height + Math.abs(sin) * width,
+    };
+  }
+  // Inverse of the crop centre calculation, shared by dragging and zooming.
+  function photoPosition(layout, cx, cy) {
+    const { cos, sin, extraX, extraY } = layout;
+    const percent = (offset, extra) => extra > 1e-8 ? Math.max(-100, Math.min(100, 200 * offset / extra)) : 0;
+    return { x: percent(cos * cx + sin * cy, extraX), y: percent(cos * cy - sin * cx, extraY) };
+  }
+  function drawPhoto(g, img, p, layout, cx, cy) {
+    const { turns, angle, width, height } = layout;
+    const w = turns % 2 ? height : width, h = turns % 2 ? width : height;
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(angle);
+    g.scale(p.flipX ? -1 : 1, p.flipY ? -1 : 1);
+    g.rotate(turns * Math.PI / 2);
+    g.drawImage(img, -w / 2, -h / 2, w, h);
+    g.restore();
+  }
+  function map(s, id, w, h, preview = false, start = 0, width = w, row = 0, height = h) {
+    const p = options(s, id);
+    // Keep the same coordinates and smoothing neighbours across STL strips.
+    const margin = p.smoothing ? 20 : 1;
+    const left = Math.max(0, start - margin);
+    const stride = Math.min(w, start + width + margin) - left;
+    const top = Math.max(0, row - margin);
+    const rows = Math.min(h, row + height + margin) - top;
+    // Clipping vector paths changes antialiasing, even away from the cut.
+    // Keep the full drawing surface for regular panels (at most 16 MB).
+    // Dense panels only allocate the requested region and its filter halo.
+    const full = w * h <= 4000000;
+    const c = full ? canvas(w, h) : canvas(stride, rows),
+      g = c.getContext('2d', { willReadFrequently: true });
+    if (!full && (left || top)) g.translate(-left, -top);
     const d = Model.dims(s);
     g.fillStyle = p.theme === 'plain' ? '#999' : '#fff7e4';
     g.fillRect(0, 0, w, h);
     if (p.theme === 'photo' && images.has(p.src)) {
-      // Crop in physical coordinates so a texture, a modal and the export use the same region.
-      const img = sourceImage(p, w, h, preview),
-        W = p.wrap ? d.arc * s.count : d.arc;
-      const scale = Math.max(W / img.width, s.height / img.height) * p.zoom,
-        iw = img.width * scale,
-        ih = img.height * scale;
+      const img = sourceImage(p, w, h, preview);
+      const crop = photoLayout(s, p, d);
+      const offset = p.wrap ? (id - (s.count - 1) / 2) * crop.panelW : 0;
       g.save();
       g.scale(w / d.arc, h / s.height);
-      g.drawImage(
-        img,
-        (W - iw) * (0.5 + p.x / 200) - (p.wrap ? id * d.arc : 0),
-        (s.height - ih) * (0.5 + p.y / 200),
-        iw,
-        ih,
-      );
+      drawPhoto(g, img, p, crop, d.arc / 2 - offset - crop.cx, s.height / 2 - crop.cy);
       g.restore();
     } else if (p.theme !== 'photo') {
       g.save();
@@ -355,14 +403,19 @@ const Art = (() => {
       g.fillText(p.text, d.arc / 2, s.height * 0.78, d.arc * 0.76);
       g.restore();
     }
-    const im = g.getImageData(0, 0, w, h),
+    const im = g.getImageData(full ? left : 0, full ? top : 0, stride, rows),
       a = im.data;
     for (let i = 0; i < a.length; i += 4) {
       let v = (a[i] * 0.299 + a[i + 1] * 0.587 + a[i + 2] * 0.114 - 128) * p.contrast + 128 + p.brightness;
       if (p.invert) v = 255 - v;
       a[i] = a[i + 1] = a[i + 2] = v;
     }
-    return Tones.process(im, s, p, d.arc);
+    // The filter radius is measured in mm, including for a small test region.
+    const span = rows === h ? s : { ...s, height: s.height * (rows - 1) / (h - 1) };
+    const result = Tones.process(im, span, p, stride === w ? d.arc : d.arc * (stride - 1) / (w - 1));
+    if (width === w && height === h) return result;
+    const offset = (row - top) * stride + start - left;
+    return { width, height, stride, offset, data: result.data, tones: result.tones };
   }
   // Shading terms depend on a column or row only. Cache them across all panels.
   const lightingCache = new Map();
@@ -400,12 +453,11 @@ const Art = (() => {
       c = canvas(w, h),
       g = c.getContext('2d');
     const im = map(s, id, w, h, true),
-      a = im.data,
-      photo = options(s, id).theme === 'photo';
+      a = im.data;
     const [cols, rows] = shading(d, s.height, w, h);
-    const scale = ((photo ? 1 : 0.94) * (s.thick - s.thin)) / (2.2 * 255);
-    const exposure = light ? 1 - (s.thin - 0.8) * 0.16 : 1;
-    const table = light && s.filament && Tones.curve(s.filament);
+    // Approximate the light path by the local wall thickness. Use the same
+    // absorption curve as the ray-traced preview, even without a profile.
+    const table = light && Tones.curve(s.filament);
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const i = 4 * (y * w + x),
@@ -414,11 +466,10 @@ const Art = (() => {
         const edge = dx < dy ? cols.edge[x] : rows.edge[y],
           frame = Math.min(dx, dy) < d.frame;
         const tone = im.tones ? im.tones[i / 4] : a[i] / 255;
-        const shade = cols.shade[x] * rows.shade[y],
-          dark = Math.min(1, (im.tones ? (1 - tone) * 255 : 255 - a[i]) * scale);
+        const shade = cols.shade[x] * rows.shade[y];
+        const mm = frame ? s.thick : Model.wallThickness(s, tone);
         let r, g, b;
-        if (table) {
-          const mm = frame ? s.thick : s.thick - tone * (s.thick - s.thin);
+        if (light && (!frame || s.filament)) {
           const energy = 8 * Math.exp(-Tones.loss(table, mm)) * shade * edge;
           r = 255 * Math.sqrt(1 - Math.exp(-energy));
           g = 255 * Math.sqrt(1 - Math.exp(-0.73 * energy));
@@ -429,17 +480,12 @@ const Art = (() => {
           g = 219 * level;
           b = 178 * level;
         } else {
-          if (light) {
-            r = (279 - dark * 205) * shade * edge;
-            g = (251 - dark * 230) * shade * edge;
-            b = (194 - dark * 202) * shade * edge;
-          } else {
-            r = (249 - dark * 97) * shade * edge;
-            g = (244 - dark * 105) * shade * edge;
-            b = (232 - dark * 107) * shade * edge;
-          }
+          const dark = mm / 4;
+          r = (249 - dark * 97) * shade * edge;
+          g = (244 - dark * 105) * shade * edge;
+          b = (232 - dark * 107) * shade * edge;
         }
-        const transmission = exposure * cols.ao[x] * rows.ao[y];
+        const transmission = cols.ao[x] * rows.ao[y];
         a[i] = r * transmission;
         a[i + 1] = g * transmission;
         a[i + 2] = b * transmission;
@@ -456,5 +502,5 @@ const Art = (() => {
     motif(g, theme, 0, true);
     g.restore();
   }
-  return { themes, images, canvas, map, texture, options, thumbnail };
+  return { themes, images, canvas, map, texture, options, thumbnail, photoLayout, photoPosition, drawPhoto };
 })();
