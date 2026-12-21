@@ -99,8 +99,7 @@ const Slices = (() => {
   }
 
   function model(s, part) {
-    const d = Model.dims(s);
-    const w = Math.ceil(d.arc / s.quality) + 1, h = Math.ceil(s.height / s.quality) + 1;
+    const { width: w, height: h } = Model.panelGrid(s, Infinity);
     const { v, f } = Model.build(s, part, Art.map(s, part.id - 1, w, h));
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(v, 3));

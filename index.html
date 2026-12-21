@@ -38,12 +38,20 @@
     </header>
     <main>
       <aside>
+        <div id="settingsTabs" role="tablist" aria-orientation="vertical" aria-label="Tasarım ayarları">
+          <button role="tab" id="tab-body" aria-controls="sec-body" title="Gövde ölçüleri"><i data-lucide="box"></i></button>
+          <button role="tab" id="tab-art" aria-controls="sec-art" title="Panel desenleri"><i data-lucide="images"></i></button>
+          <button role="tab" id="tab-colors" aria-controls="sec-colors" title="Renkler"><i data-lucide="palette"></i></button>
+          <button role="tab" id="tab-charms" aria-controls="sec-charms" title="Sarkıt süsler"><i data-lucide="star"></i></button>
+          <button role="tab" id="tab-fixture" aria-controls="sec-fixture" title="Bağlantı parçaları"><i data-lucide="component"></i></button>
+          <button role="tab" id="tab-print" aria-controls="sec-print" title="Baskı ayarları"><i data-lucide="printer"></i></button>
+        </div>
         <div class="aside-title">
-          <h1>Tasarım ayarları</h1>
-          <div class="space"></div>
-          <button class="icon" title="Ayarları sıfırla" id="reset"><i data-lucide="rotate-ccw"></i></button>
+          <h1 id="settingsTitle"></h1>
+          <button class="icon" title="Bu sekmeyi sıfırla" id="resetTab"><i data-lucide="rotate-ccw"></i></button>
         </div>
         <div id="controls"></div>
+        <button id="reset" title="Tüm ayarları sıfırla"><i data-lucide="list-restart"></i></button>
       </aside>
       <section id="studio" aria-label="Avize önizlemesi">
         <div id="floor"></div>
@@ -104,6 +112,9 @@
         </div>
         <div id="single" class="float" hidden>
           <select id="partSelect" aria-label="Parça seç"></select>
+          <button id="testPart" title="Panel test baskısı" aria-label="Panel test baskısı" hidden>
+            <i data-lucide="scan"></i><span>Test baskısı</span>
+          </button>
           <button id="sliceToggle" aria-pressed="false" title="Katman önizlemesi" hidden>
             <i data-lucide="layers-2"></i><span>Katmanlar</span>
           </button>
@@ -205,8 +216,10 @@
     <script src="slicer.js"></script>
     <script src="view-cube.js"></script>
     <script src="preview.js"></script>
+    <script src="photo-editor.js"></script>
     <script src="app.js"></script>
     <script src="calibration.js"></script>
     <script src="export.js"></script>
+    <script src="panel-test.js"></script>
   </body>
 </html>

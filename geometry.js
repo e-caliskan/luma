@@ -516,14 +516,51 @@ function createModel(localize = value => value) {
     if (!male) f.reverse();
     return { v: new Float32Array(v), f: new Uint32Array(f) };
   }
-  function panel(s, d, image) {
+  function wallThickness(s, tone) {
+    return s.thin + (s.thick - s.thin) * (1 - tone);
+  }
+  function panelGrid(s, previewLimit = null) {
+    const columns = ceil(dims(s).arc / s.quality) + 1;
+    const rows = ceil(s.height / s.quality) + 1;
+    const triangles = 2 * columns * (rows + 2) - 4;
+    // Keep single-panel inspection and the layer viewer within the memory
+    // budget of the previous finest preset, without changing the STL spacing.
+    const scale = previewLimit === null ? 1 : min(1, Math.sqrt(2000000 / (columns * rows)));
+    const limit = previewLimit ?? Infinity;
+    const width = min(limit, round(columns * scale)), height = min(limit, round(rows * scale));
+    return { width, height, reduced: width < columns || height < rows, triangles, bytes: 84 + 50 * triangles };
+  }
+  // Keep the parent STL's sample positions. Only vertices on a cut may
+  // fall between samples. Artwork rows and area.y both start at the top.
+  function cropGrid(s, area) {
+    const source = panelGrid(s);
+    function axis(offset, length, span, count) {
+      if (!Number.isFinite(offset + length) || offset < 0 || length < 1 || offset + length > span + 1e-7)
+        throw new RangeError('Invalid panel crop');
+      const step = span / (count - 1);
+      // Avoid slivers at a cut coincident with an existing mesh line.
+      const first = Math.floor((offset + 0.0001) / step);
+      const last = ceil((offset + length - 0.0001) / step);
+      return { first, count: last - first + 1, step, offset, length };
+    }
+    const x = axis(area.x, area.width, dims(s).arc, source.width);
+    const y = axis(area.y, area.height, s.height, source.height);
+    const width = x.count, height = y.count;
+    // Each cut side also has a row of vertices along the cylindrical back.
+    const triangles = 2 * (width * (height + 2) + 2 * (height - 2)) - 4;
+    return { source, x, y, width, height, triangles, bytes: 84 + 50 * triangles };
+  }
+  function panel(s, d, image, start = 0, fullWidth = image.width, crop = null) {
     // The back is cylindrical. Two complete rows describe it exactly at this angular resolution.
-    const { width: W, height: H, data } = image,
-      N = W * H,
-      total = N + 2 * W;
+    const { width: W, height: H, data, stride = W, offset = 0 } = image,
+      N = W * H;
+    const left = start === 0, right = start + W === fullWidth;
+    const openEnds = Number(!left) + Number(!right);
+    const total = N + 2 * W + (crop ? (2 - openEnds) * (H - 2) : 0);
     const v = new Float32Array(3 * total),
       uv = new Float32Array(2 * total);
-    const f = new Uint32Array(6 * total - 12);
+    // Adjacent strips share a column. Only the panel ends have side walls.
+    const f = new Uint32Array(6 * total - 12 - 3 * H * openEnds);
     let p = 0;
     function quad(a, b, c, e) {
       f[p++] = a;
@@ -533,24 +570,47 @@ function createModel(localize = value => value) {
       f[p++] = c;
       f[p++] = e;
     }
+    const arc = crop ? crop.x.length : d.arc;
+    const height = crop ? crop.y.length : s.height;
+    function position(axis, i) {
+      if (i === 0) return 0;
+      if (i === axis.count - 1) return 1;
+      return ((axis.first + i) * axis.step - axis.offset) / axis.length;
+    }
+    function depthAt(col, row) {
+      const u = crop ? (crop.x.first + start + col) / (crop.source.width - 1) : (start + col) / (fullWidth - 1);
+      const t = crop ? (crop.y.first + row) / (crop.source.height - 1) : (H - 1 - row) / (H - 1);
+      const dist = min((0.5 - abs(u - 0.5)) * d.arc - d.groove, (0.5 - abs(t - 0.5)) * s.height);
+      const edge = max(0, min(1, d.frame + 0.55 - dist));
+      const sample = row * stride + offset + col;
+      const tone = image.tones ? image.tones[sample] : data[4 * sample] / 255;
+      return wallThickness(s, tone * (1 - edge));
+    }
+    // Interpolate along the same diagonal as the two front triangles.
+    function cutDepth(u, t) {
+      const col = max(0, min(W - 1, (crop.x.offset + u * arc) / crop.x.step - crop.x.first - start));
+      const line = max(0, min(H - 1, (crop.y.offset + (1 - t) * height) / crop.y.step - crop.y.first));
+      const a = min(W - 2, Math.floor(col)), b = min(H - 2, Math.floor(line));
+      const dx = col - a, dy = line - b;
+      if (dx + dy <= 1) return (1 - dx - dy) * depthAt(a, b) + dx * depthAt(a + 1, b) + dy * depthAt(a, b + 1);
+      return (dx + dy - 1) * depthAt(a + 1, b + 1) + (1 - dy) * depthAt(a + 1, b) + (1 - dx) * depthAt(a, b + 1);
+    }
     for (let x = 0; x < W; x++) {
-      const u = x / (W - 1),
-        theta = ((u - 0.5) * d.arc) / d.r,
+      const u = crop ? position(crop.x, start + x) : (start + x) / (fullWidth - 1),
+        theta = ((u - 0.5) * arc) / d.r,
         sx = sin(theta),
         cz = cos(theta);
       for (let y = 0; y < H; y++) {
-        const t = y / (H - 1),
+        const row = H - 1 - y,
+          t = crop ? 1 - position(crop.y, row) : y / (H - 1),
           i = x + y * W,
           j = N + x + (y === H - 1 ? W : 0);
-        const dist = min((0.5 - abs(u - 0.5)) * d.arc - d.groove, (0.5 - abs(t - 0.5)) * s.height);
-        const edge = max(0, min(1, d.frame + 0.55 - dist));
-        const sample = (H - y - 1) * W + x;
-        const tone = image.tones ? image.tones[sample] : data[4 * sample] / 255;
-        const depth = s.thin + (s.thick - s.thin) * (1 - tone * (1 - edge));
+        const depth = crop && (u === 0 || u === 1 || t === 0 || t === 1)
+          ? cutDepth(u, t) : depthAt(x, row);
         const r0 = d.r - d.edge * 0.5,
           r1 = r0 + depth;
         v[3 * i] = sx * r1;
-        v[3 * i + 1] = (t - 0.5) * s.height;
+        v[3 * i + 1] = (t - 0.5) * height;
         v[3 * i + 2] = cz * r1;
         uv[2 * i] = u;
         uv[2 * i + 1] = t;
@@ -563,14 +623,21 @@ function createModel(localize = value => value) {
         }
         if (x < W - 1 && y < H - 1) {
           quad(i, i + 1, i + W + 1, i + W);
-          if (y === 0) quad(j, j + W, j + W + 1, j + 1);
+          if (y === 0) {
+            if (!(crop && left && x === 0)) {
+              f[p++] = j; f[p++] = j + W; f[p++] = j + W + 1;
+            }
+            if (!(crop && right && x === W - 2)) {
+              f[p++] = j; f[p++] = j + W + 1; f[p++] = j + 1;
+            }
+          }
         }
         if (x < W - 1) {
           if (y === 0) quad(j, j + 1, i + 1, i);
           if (y === H - 1) quad(i, i + 1, j + 1, j);
         }
-        if (y < H - 1) {
-          if (x === 0) {
+        if (!crop && y < H - 1) {
+          if (left && x === 0) {
             f[p++] = i;
             f[p++] = i + W;
             f[p++] = j;
@@ -580,7 +647,7 @@ function createModel(localize = value => value) {
               f[p++] = j;
             }
           }
-          if (x === W - 1) {
+          if (right && x === W - 1) {
             f[p++] = j;
             f[p++] = i + W;
             f[p++] = i;
@@ -593,7 +660,59 @@ function createModel(localize = value => value) {
         }
       }
     }
+    // A cut can cross a relief of varying thickness. Close each segment
+    // separately instead of fanning across a potentially concave side.
+    let next = N + 2 * W;
+    function closeCut(x) {
+      const base = N + x;
+      let prev = base;
+      for (let y = 1; y < H; y++) {
+        const i = x + y * W;
+        const back = y === H - 1 ? base + W : next++;
+        v[3 * back] = v[3 * base];
+        v[3 * back + 1] = v[3 * i + 1];
+        v[3 * back + 2] = v[3 * base + 2];
+        uv[2 * back] = uv[2 * i];
+        uv[2 * back + 1] = uv[2 * i + 1];
+        if (x === 0) {
+          quad(i - W, i, back, prev);
+          f[p++] = prev; f[p++] = back; f[p++] = base + W + 1;
+        } else {
+          quad(i - W, prev, back, i);
+          f[p++] = base - 1; f[p++] = back; f[p++] = prev;
+        }
+        prev = back;
+      }
+    }
+    if (crop && left) closeCut(0);
+    if (crop && right) closeCut(W - 1);
     return { v, f, uv };
+  }
+  // Emit a single closed STL in vertical strips. The full-width end rows
+  // bound the entire relief, so every strip uses the same print origin.
+  function* panelSTL(s, part, readColumns, maxPoints = 350000) {
+    const d = dims(s), { crop } = part, { width, height, triangles } = crop || panelGrid(s);
+    // A cut may exclude both thick frame rows. Bound it with the outer radius.
+    const radius = d.r + d.edge / 2;
+    const box = crop ? {
+      lo: [Math.fround(-radius * sin(crop.x.length / (2 * d.r))), Math.fround(-crop.y.length / 2), 0],
+      hi: [0, 0, Math.fround(radius)],
+    } : bounds(panel(s, d, { width, height: 2, data: new Uint8Array(8 * width) }));
+    const step = max(1, Math.floor(maxPoints / height) - 1);
+    const seam = new Float32Array(3 * height);
+    for (let start = 0; start < width - 1; start += step) {
+      const n = min(width - start, step + 1);
+      const mesh = panel(s, d, readColumns(start, n), start, width, crop);
+      // Canvas antialiasing can differ by one grey level at a clipping edge.
+      for (let y = 0; y < height; y++) {
+        const first = y * n * 3, end = first + n * 3;
+        if (start) mesh.v.set(seam.subarray(y * 3, y * 3 + 3), first);
+        seam.set(mesh.v.subarray(end - 3, end), y * 3);
+      }
+      const chunk = stl(part, mesh, box);
+      if (!start) new DataView(chunk.buffer).setUint32(80, triangles, true);
+      yield start ? chunk.subarray(84) : chunk;
+    }
   }
   // Fluted balloon with an axial string passage through the entire shape.
   function balloon(s, d) {
@@ -690,7 +809,7 @@ function createModel(localize = value => value) {
     const d = dims(s);
     switch (part.type) {
       case 'panel':
-        return panel(s, d, image);
+        return panel(s, d, image, 0, image.width, part.crop);
       case 'base':
       case 'top':
         return ring(s, d, part.type === 'top');
@@ -747,8 +866,8 @@ function createModel(localize = value => value) {
     return [x, z, y];
   }
   // Orient broad faces on the print bed. Rotations preserve winding.
-  function stl(part, geo) {
-    const { lo, hi } = bounds(geo),
+  function stl(part, geo, box = bounds(geo)) {
+    const { lo, hi } = box,
       { v, f } = geo,
       count = f.length / 3;
     const bytes = new Uint8Array(84 + 50 * count),
@@ -830,6 +949,7 @@ function createModel(localize = value => value) {
     for (let i = 2; i < sample.v.length; i += 3) sample.v[i] *= 0.4;
     return stl({ file: 'Luma-calibration.stl' }, sample);
   }
-  return { dims, postEdge, charmKinds, parts, build, bounds, printSize, stl, pad, samples, calibration };
+  return { dims, postEdge, charmKinds, parts, build, bounds, printSize, stl, pad, samples, calibration,
+    wallThickness, panelGrid, cropGrid, panelSTL };
 }
 const Model = createModel(translate);
