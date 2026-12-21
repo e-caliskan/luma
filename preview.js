@@ -330,11 +330,8 @@ const Studio = (() => {
     used.add(key);
     if (!panelCache.has(key)) {
       if (simulated) {
-        // Use the actual STL builder. In high-quality inspection the resolution
-        // and source image match export exactly, with no preview downsampling.
-        const w = Math.min(limit, Math.ceil(d.arc / s.quality) + 1);
-        const h = Math.min(limit, Math.ceil(s.height / s.quality) + 1);
-        const grid = Art.map(s, i, w, h, limit !== Infinity);
+        const { width: w, height: h, reduced } = Model.panelGrid(s, limit);
+        const grid = Art.map(s, i, w, h, reduced);
         const mesh = Model.build(s, part, grid);
         panelCache.set(key, Lithophane.geometry(mesh, w, h, sourceY));
       } else {

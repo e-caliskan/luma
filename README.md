@@ -12,9 +12,17 @@ Design a chandelier in your browser and export its parts as printable STL files.
 4. Save a JSON project to edit the design later. For printing, select the parts you need and download individual STLs or a ZIP archive.
 5. Open the STLs in your slicer using millimetres. Check the orientation and layer preview before printing the entire set.
 
+## Print settings
+
+**Nozzle diameter** and **Minimum panel thickness** both start at 0.4 mm. The selected nozzle diameter (0.2, 0.4, 0.6 or 0.8 mm) sets the lower limit for panel thickness. A thickness set to the previous minimum follows the nozzle size. Higher custom values and thicknesses from saved projects are preserved.
+
+**STL resolution** controls the spacing of surface samples. Adjust it in Print settings or the STL download dialog from 0.01 to 1 mm in 0.01 mm increments. The default is 0.5 mm. Smaller spacing produces larger files. Check the size per panel below the slider. For panels of 400 MB or more, use each panel’s download button in desktop Chrome or Edge to save it individually.
+
 ## Lithophane preview
 
-Enable **Lithophane** at the top right and click a panel name under **Visibility → Panels**. Turn **Light** off and rotate the panel to see the relief in profile. Turn it back on to see light pass through the same solid. **High** quality in single-panel inspection uses the full STL triangle mesh. Other quality levels and multi-panel views limit the triangle count for performance.
+Enable **Lithophane** at the top right and click a panel name under **Visibility → Panels**. Turn **Light** off and rotate the panel to see the relief in profile. Turn it back on to see light pass through the same solid. The regular preview estimates light loss from local thickness. Thinner areas transmit more light in both views.
+
+For very dense panels, **High** single-panel inspection and layer views use up to approximately two million surface samples. A message below the resolution slider indicates when this happens. STL export retains the selected spacing.
 
 Click the relief in single-panel view to inspect wall thickness, the central ray's path through plastic and its estimated transmission. Oblique rays can travel a different distance from the wall thickness. The renderer traces three samples along the bulb axis. Individual and separated panels use a centered backlight. The assembled view uses the chandelier bulb position.
 

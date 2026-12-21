@@ -9,11 +9,30 @@ const Downloads = (() => {
     charm: '06-Susler',
   };
   let rows = [];
+  // The in-memory path holds the height map, mesh and STL simultaneously.
+  const streamAt = 400e6;
+  function sizeLabel(bytes) {
+    const gb = bytes >= 1e9;
+    return (bytes / (gb ? 1e9 : 1e6)).toLocaleString(I18n.lang, { maximumFractionDigits: 2 }) +
+      (gb ? ' GB' : ' MB');
+  }
+  function qualityInfo(s) {
+    const { bytes, reduced } = Model.panelGrid(s, Infinity);
+    const notes = [translate('Panel başına {0}. Küçük değerler daha fazla ayrıntı verir.', sizeLabel(bytes))];
+    if (reduced) notes.push(translate('Önizleme sadeleştirildi. STL seçilen çözünürlükte kaydedilir.'));
+    if (bytes >= streamAt) notes.push(largeFileHint());
+    return notes.join(' ');
+  }
+  function largeFileHint() {
+    return window.showSaveFilePicker
+      ? translate('Büyük panelleri satırdaki indirme düğmesiyle tek tek kaydet.')
+      : translate('Bu boyutta bir paneli kaydetmek için masaüstü Chrome veya Edge kullan ya da mm değerini artır.');
+  }
   function grid(s, part, rough = false) {
     if (part.type !== 'panel') return;
     if (rough) return { width: 49, height: 2, data: new Uint8Array(49 * 8) };
-    const d = Model.dims(s);
-    return Art.map(s, part.id - 1, Math.ceil(d.arc / s.quality) + 1, Math.ceil(s.height / s.quality) + 1);
+    const { width, height } = Model.panelGrid(s);
+    return Art.map(s, part.id - 1, width, height);
   }
   function check() {
     const s = state,
@@ -80,10 +99,45 @@ const Downloads = (() => {
       }
     });
   }
+  async function saveLargePanel(s, part) {
+    if (!window.showSaveFilePicker) return toast(largeFileHint());
+    const { width, height, bytes } = Model.panelGrid(s);
+    let handle;
+    try {
+      handle = await window.showSaveFilePicker({ suggestedName: part.file });
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      throw err;
+    }
+    show(translate('STL dosyaları hazırlanıyor'),
+      `<progress max="${bytes}" value="0"></progress><p class="hint">${part.name} · ${sizeLabel(bytes)}</p>`,
+      `<button data-cancel class="outline">${translate('İptal')}</button>`);
+    const progress = modal.querySelector('progress');
+    const read = (start, n) => Art.map(s, part.id - 1, width, height, false, start, n);
+    let file;
+    try {
+      file = await handle.createWritable();
+      for (const chunk of Model.panelSTL(s, part, read)) {
+        if (!modal.open || !progress.isConnected) return await file.abort();
+        await file.write(chunk);
+        progress.value += chunk.byteLength;
+      }
+      if (!modal.open || !progress.isConnected) return await file.abort();
+      await file.close();
+      toast(part.name + translate(' hazır'));
+    } catch (err) {
+      await file?.abort().catch(() => {});
+      throw err;
+    } finally {
+      if (progress.isConnected) modal.close();
+    }
+  }
   async function one(key) {
     const p = rows.find((x) => x.key === key);
     if (!p) return;
     try {
+      if (p.type === 'panel' && Model.panelGrid(state).bytes >= streamAt)
+        return await saveLargePanel(state, p);
       download(await bytes(p), 'model/stl', p.file);
       toast(p.name + (p.fit ? translate(' hazır') : translate(' mevcut baskı alanına sığmıyor')));
     } catch {
@@ -128,8 +182,8 @@ const Downloads = (() => {
       `<div class="notice ${warn.length ? '' : 'ok'}">${note}</div>
       <div class="hint">${translate('Baskı alanı')} ${s.bedX} × ${s.bedY} × ${s.bedZ} mm · ${translate('Kenar payı')} ${s.margin} mm<br>${translate('Her parça ayrı bir STL dosyasıdır. Renkler ve askı ipleri STL’ye dahil edilmez.')}</div>
       <p class="hint">${translate('Her çıta için aynı numaralı iç ve dış parçayı bas. İki parçanın da düz yüzeyi tablaya gelir.')}</p>
-      <div class="print-level">${selectBox('quality', translate('STL çözünürlüğü'), printLevels)}
-      <p class="hint">${translate('Önizleme kalitesi STL dosyalarını etkilemez.')}</p></div>
+      <div class="print-level">${slider('quality', translate('STL çözünürlüğü'), 'mm', s, 'export-quality')}
+      <p class="hint" id="exportQualityInfo"></p></div>
       <div class="export-summary"><strong>${translate('{0} parça', rows.length)}</strong><button class="outline" id="all">${translate('Seçimi kaldır')}</button></div>
       ${html}<br><p class="hint">${translate('Ölçüler baskı yönünde X × Y × Z olarak gösterilir. Her satırdaki indirme düğmesi tek örnek verir. ZIP, seçilen adetlerin tamamını ve fotoğraflı proje dosyanı içerir.')}</p>
       <br><p class="hint">${translate('Prototip modeldir. Duy ve askı bağlantıları için fiziksel uyum, yük ve ısı dayanımı doğrulanmadı.')}</p>`,
@@ -137,31 +191,24 @@ const Downloads = (() => {
       'exports',
     );
     const boxes = [...modal.querySelectorAll('[data-keys]')];
-    modal.querySelector('[data-select="quality"]').onchange = (e) => {
-      mark();
-      s.quality = Number(e.target.value);
-      document.querySelector('#controls [data-select="quality"]').value = s.quality;
-      $('undo').disabled = false;
-      $('redo').disabled = true;
-      persist();
-      count();
-    };
+    bindSliders(modal, s, count, mark, () => {
+      controls();
+      refresh();
+    });
     function chosen() {
       const keys = new Set(boxes.filter((x) => x.checked).flatMap((x) => x.dataset.keys.split(',')));
       return rows.filter((p) => keys.has(p.key));
     }
     function count() {
-      const list = chosen(),
-        d = Model.dims(s);
-      const size =
-        (list.filter((p) => p.type === 'panel').length *
-          (Math.ceil(d.arc / s.quality) + 1) *
-          (Math.ceil(s.height / s.quality) + 3) *
-          100) /
-        1e6;
+      const list = chosen(), { bytes } = Model.panelGrid(s);
+      const size = list.filter((p) => p.type === 'panel').length * bytes;
+      const tooLarge = size > 0 && (bytes >= streamAt || size >= 2 ** 31);
+      $('exportQualityInfo').textContent = tooLarge
+        ? bytes >= streamAt ? largeFileHint() : translate('ZIP için daha az panel seç veya mm değerini artır.')
+        : translate('Önizleme kalitesi STL dosyalarını etkilemez.');
       $('total').textContent =
-        translate('{0} parça seçildi', list.length) + (size >= 1 ? ' · ~' + Math.ceil(size) + ' MB STL' : '');
-      $('zip').disabled = !list.length;
+        translate('{0} parça seçildi', list.length) + (size ? ' · ~' + sizeLabel(size) + ' STL' : '');
+      $('zip').disabled = !list.length || tooLarge;
       $('all').textContent = list.length === rows.length ? translate('Seçimi kaldır') : translate('Tümünü seç');
     }
     modal.querySelectorAll('[data-one]').forEach((b) => (b.onclick = () => one(b.dataset.one)));
@@ -250,6 +297,7 @@ const Downloads = (() => {
   $('export').onclick = $('warning').onclick = showParts;
   return {
     one,
+    qualityInfo,
     postPair,
     check,
     printSize(key) {

@@ -12,9 +12,17 @@ Luma ile tarayıcıda avize tasarlayabilir, parçaları 3D baskı için STL olar
 4. Tasarımı daha sonra düzenlemek için projeyi JSON olarak kaydedin. Baskı için gereken parçaları seçip STL dosyalarını tek tek veya ZIP arşivi halinde indirin.
 5. STL dosyalarını dilimleyicide milimetre birimiyle açın. Tüm parçaları basmadan önce yönlerini ve katman önizlemesini kontrol edin.
 
+## Baskı ayarları
+
+**Nozzle çapı** ve **En ince panel bölgesi** yeni projelerde 0,4 mm’dir. Seçtiğiniz nozzle çapı (0,2 / 0,4 / 0,6 / 0,8 mm) panel kalınlığının alt sınırını belirler. Kalınlık önceki alt sınırdaysa yeni sınıra geçer. Elle seçtiğiniz daha yüksek kalınlıklar korunur. Kaydedilmiş projeler kendi kalınlıklarıyla açılır.
+
+**STL çözünürlüğü** panel yüzeyindeki örnekleme aralığıdır. Baskı ayarlarında veya STL indirme ekranında 0,01 ile 1 mm arasında 0,01 mm adımlarla değiştirin. Varsayılan değer 0,5 mm’dir. Aralık küçüldükçe dosya büyür. Kaydırıcının altında panel başına dosya boyutunu görebilirsiniz. 400 MB ve üzerindeki panelleri masaüstü Chrome veya Edge’de her panelin kendi indirme düğmesiyle ayrı ayrı kaydedin.
+
 ## Litofan önizlemesi
 
-Sağ üstte **Litofan** seçeneğini açın. **Görünürlük → Paneller** altında bir panel adına tıklayın. **Işık** düğmesini kapatıp paneli yandan inceleyin. Düğmeyi tekrar açtığınızda ışığın aynı kabartmadan nasıl geçtiğini görebilirsiniz. Tek panelde **Yüksek** önizleme kalitesi, STL için üretilen üçgenlerin tamamını kullanır. Diğer kalitelerde ve toplu görünümde performans için üçgen sayısı sınırlanır.
+Sağ üstte **Litofan** seçeneğini açın. **Görünürlük → Paneller** altında bir panel adına tıklayın. **Işık** düğmesini kapatıp paneli yandan inceleyin. Düğmeyi tekrar açtığınızda ışığın aynı kabartmadan nasıl geçtiğini görebilirsiniz. Normal görünüm ışık kaybını yerel kalınlıktan tahmin eder. Her iki görünümde de incelen bölgeler daha çok ışık geçirir.
+
+Tek panelde **Yüksek** kalite ve katman görünümü, çok yoğun modellerde yaklaşık iki milyon yüzey örneğiyle sınırlıdır. Bu durumda çözünürlük ayarının altında bir uyarı görünür. STL dosyası seçilen aralıkla üretilir.
 
 Tek panelde kabartmaya tıkladığınızda duvar kalınlığını, ışık kaynağının merkezinden gelen ışının plastik içinde aldığı yolu ve bu ışının tahmini geçirgenliğini görürsünüz. Eğik ışınlarda kalınlık ve yol farklı olabilir. Simülasyon, ampulün üç noktasından gelen ışınların plastik içindeki yollarını hesaplar. Tek panelde ve ayrılmış parçalarda ışık panelin arkasında ortalanır. Birleşik görünümde avizedeki ampulün konumu kullanılır.
 

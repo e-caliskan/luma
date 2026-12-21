@@ -19,7 +19,6 @@
   --muted: #757982;
   --line: #e9e9eb;
   --edge: #dfdfe3;
-  --pad: 26px;
   --head: 74px;
   color: var(--text);
   font:
@@ -81,7 +80,6 @@ button:active:not(:disabled) {
   transform: translateY(1px);
 }
 button:focus-visible,
-summary:focus-visible,
 input:focus-visible,
 select:focus-visible {
   outline: 3px solid #f6987a;
@@ -191,20 +189,26 @@ main {
   height: calc(100% - var(--head));
 }
 aside {
-  width: clamp(327px, 25.8vw, 380px);
+  --pad: 18px;
+  --rail: 62px;
+  width: clamp(340px, 26.5vw, 380px);
   flex-shrink: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #e4e4e7 transparent;
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  container: settings / size;
+  min-height: 0;
   background: white;
   z-index: 1;
   border-right: 1px solid var(--line);
 }
 .aside-title {
   padding: 0 var(--pad);
-  height: 72px;
+  height: 62px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 4px;
   border-bottom: 1px solid var(--line);
 }
 h1,
@@ -241,6 +245,10 @@ h2 {
   opacity: 0;
   cursor: pointer;
 }
+#settingsTitle {
+  font-size: 17px;
+  letter-spacing: -0.45px;
+}
 .aside-title .icon {
   margin-right: -8px;
   color: #80818a;
@@ -248,48 +256,77 @@ h2 {
 .aside-title svg {
   width: 17px;
 }
-details {
-  margin: 0 var(--pad);
-  border-bottom: 1px solid var(--line);
+#settingsTabs,
+#controls {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #dedee3 transparent;
 }
-details:last-child {
-  border-bottom: none;
-}
-summary {
+#settingsTabs {
+  grid-row: 1 / 3;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 11px;
-  font-weight: 670;
-  font-size: 15px;
-  min-height: 60px;
-  list-style: none;
-  cursor: pointer;
-  letter-spacing: -0.25px;
-  user-select: none;
+  gap: 8px;
+  padding: 10px 0;
+  background: #fafafb;
+  border-right: 1px solid var(--line);
 }
-summary::-webkit-details-marker {
-  display: none;
-}
-summary svg:first-child {
+#settingsTabs button {
+  width: 42px;
+  min-height: 36px;
+  flex: 0 1 42px;
+  padding: 0;
   color: #555965;
-  width: 20px;
-  height: 20px;
 }
-summary svg:last-child {
-  width: 17px;
-  height: 17px;
-  color: #7c7e86;
-  transition: transform 0.2s;
+#settingsTabs svg {
+  width: 21px;
+  height: 21px;
 }
-details[open] summary svg:last-child {
-  transform: rotate(180deg);
+#settingsTabs button:hover {
+  background: #efeff2;
+  color: var(--text);
 }
-summary:hover {
-  color: var(--accent);
+#settingsTabs button[aria-selected='true'] {
+  background: var(--accent);
+  color: white;
+  box-shadow: 0 2px 5px #b1381626;
+}
+#reset {
+  grid-area: 3 / 1;
+  min-height: 54px;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  background: #fafafb;
+  color: #555965;
+}
+#reset svg {
+  width: 21px;
+  height: 21px;
+}
+#reset:hover,
+#resetTab:hover {
+  color: #c44726;
+  background: var(--tint);
+}
+#reset:focus-visible {
+  outline-offset: -4px;
+}
+#controls {
+  grid-area: 2 / 2 / -1;
+  padding: 0 var(--pad);
+}
+#controls .setting:has(select) {
+  flex-wrap: wrap;
+  gap: 7px;
 }
 .inside {
-  padding: 2px 0 24px;
+  padding: 20px 0 24px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 19px;
 }
 .field {
@@ -468,25 +505,9 @@ input[type='range']::-moz-range-thumb {
 #sec-art .inside {
   gap: 16px;
 }
-.dots,
 .swatches {
   display: flex;
   align-items: center;
-}
-.dots {
-  padding-right: 4px;
-}
-.dots b {
-  border-radius: 50%;
-  border: 2px solid white;
-  width: 19px;
-  height: 19px;
-  margin-left: -4px;
-}
-details[open] .dots {
-  display: none;
-}
-.swatches {
   gap: 10px;
   flex-wrap: wrap;
 }
@@ -1289,31 +1310,23 @@ progress {
   accent-color: var(--accent);
 }
 @media (min-width: 1550px) {
-  :root {
-    --pad: 30px;
+  aside {
+    --pad: 20px;
   }
   .inside {
     gap: 23px;
     padding-bottom: 27px;
   }
-  summary {
-    min-height: 68px;
-    font-size: 16px;
-  }
 }
 @media (max-height: 820px) and (min-width: 761px) {
   :root {
     --head: 66px;
-    --pad: 23px;
   }
   .aside-title {
-    height: 60px;
-  }
-  summary {
-    min-height: 52px;
+    height: 56px;
   }
   .inside {
-    padding: 0 0 18px;
+    padding: 16px 0 18px;
     gap: 13px;
   }
   .field {
@@ -1324,10 +1337,9 @@ progress {
   }
 }
 @media (max-width: 1000px) {
-  :root {
-    --pad: 20px;
-  }
   aside {
+    --pad: 12px;
+    --rail: 54px;
     width: 302px;
   }
   #studio {
@@ -1448,12 +1460,21 @@ progress {
   h2 {
     font-size: 17px;
   }
-  summary {
-    min-height: 50px;
+  #settingsTabs {
+    padding: 6px 0;
+    gap: 4px;
+  }
+  #settingsTabs button {
+    min-height: 32px;
+    width: 40px;
+    flex-basis: 40px;
+  }
+  #reset {
+    min-height: 44px;
   }
   .inside {
     gap: 13px;
-    padding-bottom: 18px;
+    padding: 14px 0 18px;
   }
   .field {
     gap: 7px;
@@ -1636,7 +1657,8 @@ progress {
     display: none;
   }
   #sec-body .field-head {
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 @media (max-width: 420px) {
@@ -1668,9 +1690,6 @@ progress {
     height: 100%;
     width: 266px;
   }
-  .inside#controls {
-    display: block;
-  }
   #sec-body .inside {
     display: grid;
     grid-template-columns: 1fr;
@@ -1687,6 +1706,22 @@ progress {
   }
 }
 
+@container settings (max-height: 270px) {
+  #settingsTabs {
+    padding: 3px 0;
+    gap: 1px;
+  }
+  #settingsTabs button {
+    min-height: 29px;
+  }
+  #settingsTabs svg {
+    width: 18px;
+    height: 18px;
+  }
+  #reset {
+    min-height: 36px;
+  }
+}
 /* On phones the controls take the place of the sidebar below the preview. */
 @media (max-width: 569px), (max-width: 760px) and (min-height: 541px) {
   #studio:not(:fullscreen, .full):has(#lithoOptions:not([hidden])) {
@@ -2151,6 +2186,20 @@ dialog.panel-editor {
   object-fit: contain;
   width: 100%;
   max-width: 100%;
+}
+.panel-editor .artview.photo {
+  cursor: grab;
+  user-select: none;
+}
+.panel-editor .artview.dragging {
+  cursor: grabbing;
+}
+#cropHint {
+  margin: -4px 0 10px;
+}
+.panel-editor [data-number='x'],
+.panel-editor [data-number='y'] {
+  min-width: 44px;
 }
 .panel-editor .tiles button {
   font-size: 12px;

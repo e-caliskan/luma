@@ -516,14 +516,31 @@ function createModel(localize = value => value) {
     if (!male) f.reverse();
     return { v: new Float32Array(v), f: new Uint32Array(f) };
   }
-  function panel(s, d, image) {
+  function wallThickness(s, tone) {
+    return s.thin + (s.thick - s.thin) * (1 - tone);
+  }
+  function panelGrid(s, previewLimit = null) {
+    const columns = ceil(dims(s).arc / s.quality) + 1;
+    const rows = ceil(s.height / s.quality) + 1;
+    const triangles = 2 * columns * (rows + 2) - 4;
+    // Keep single-panel inspection and the layer viewer within the memory
+    // budget of the previous finest preset, without changing the STL spacing.
+    const scale = previewLimit === null ? 1 : min(1, Math.sqrt(2000000 / (columns * rows)));
+    const limit = previewLimit ?? Infinity;
+    const width = min(limit, round(columns * scale)), height = min(limit, round(rows * scale));
+    return { width, height, reduced: width < columns || height < rows, triangles, bytes: 84 + 50 * triangles };
+  }
+  function panel(s, d, image, start = 0, fullWidth = image.width) {
     // The back is cylindrical. Two complete rows describe it exactly at this angular resolution.
-    const { width: W, height: H, data } = image,
+    const { width: W, height: H, data, stride = W, offset = 0 } = image,
       N = W * H,
       total = N + 2 * W;
     const v = new Float32Array(3 * total),
       uv = new Float32Array(2 * total);
-    const f = new Uint32Array(6 * total - 12);
+    // Adjacent strips share a column. Only the panel ends have side walls.
+    const left = start === 0, right = start + W === fullWidth;
+    const openEnds = Number(!left) + Number(!right);
+    const f = new Uint32Array(6 * total - 12 - 3 * H * openEnds);
     let p = 0;
     function quad(a, b, c, e) {
       f[p++] = a;
@@ -534,7 +551,7 @@ function createModel(localize = value => value) {
       f[p++] = e;
     }
     for (let x = 0; x < W; x++) {
-      const u = x / (W - 1),
+      const u = (start + x) / (fullWidth - 1),
         theta = ((u - 0.5) * d.arc) / d.r,
         sx = sin(theta),
         cz = cos(theta);
@@ -544,9 +561,9 @@ function createModel(localize = value => value) {
           j = N + x + (y === H - 1 ? W : 0);
         const dist = min((0.5 - abs(u - 0.5)) * d.arc - d.groove, (0.5 - abs(t - 0.5)) * s.height);
         const edge = max(0, min(1, d.frame + 0.55 - dist));
-        const sample = (H - y - 1) * W + x;
+        const sample = (H - y - 1) * stride + offset + x;
         const tone = image.tones ? image.tones[sample] : data[4 * sample] / 255;
-        const depth = s.thin + (s.thick - s.thin) * (1 - tone * (1 - edge));
+        const depth = wallThickness(s, tone * (1 - edge));
         const r0 = d.r - d.edge * 0.5,
           r1 = r0 + depth;
         v[3 * i] = sx * r1;
@@ -570,7 +587,7 @@ function createModel(localize = value => value) {
           if (y === H - 1) quad(i, i + 1, j + 1, j);
         }
         if (y < H - 1) {
-          if (x === 0) {
+          if (left && x === 0) {
             f[p++] = i;
             f[p++] = i + W;
             f[p++] = j;
@@ -580,7 +597,7 @@ function createModel(localize = value => value) {
               f[p++] = j;
             }
           }
-          if (x === W - 1) {
+          if (right && x === W - 1) {
             f[p++] = j;
             f[p++] = i + W;
             f[p++] = i;
@@ -594,6 +611,27 @@ function createModel(localize = value => value) {
       }
     }
     return { v, f, uv };
+  }
+  // Emit a single closed STL in vertical strips. The full-width end rows
+  // bound the entire relief, so every strip uses the same print origin.
+  function* panelSTL(s, part, readColumns, maxPoints = 350000) {
+    const d = dims(s), { width, height, triangles } = panelGrid(s);
+    const box = bounds(panel(s, d, { width, height: 2, data: new Uint8Array(8 * width) }));
+    const step = max(1, Math.floor(maxPoints / height) - 1);
+    const seam = new Float32Array(3 * height);
+    for (let start = 0; start < width - 1; start += step) {
+      const n = min(width - start, step + 1);
+      const mesh = panel(s, d, readColumns(start, n), start, width);
+      // Canvas antialiasing can differ by one grey level at a clipping edge.
+      for (let y = 0; y < height; y++) {
+        const first = y * n * 3, end = first + n * 3;
+        if (start) mesh.v.set(seam.subarray(y * 3, y * 3 + 3), first);
+        seam.set(mesh.v.subarray(end - 3, end), y * 3);
+      }
+      const chunk = stl(part, mesh, box);
+      if (!start) new DataView(chunk.buffer).setUint32(80, triangles, true);
+      yield start ? chunk.subarray(84) : chunk;
+    }
   }
   // Fluted balloon with an axial string passage through the entire shape.
   function balloon(s, d) {
@@ -747,8 +785,8 @@ function createModel(localize = value => value) {
     return [x, z, y];
   }
   // Orient broad faces on the print bed. Rotations preserve winding.
-  function stl(part, geo) {
-    const { lo, hi } = bounds(geo),
+  function stl(part, geo, box = bounds(geo)) {
+    const { lo, hi } = box,
       { v, f } = geo,
       count = f.length / 3;
     const bytes = new Uint8Array(84 + 50 * count),
@@ -830,6 +868,7 @@ function createModel(localize = value => value) {
     for (let i = 2; i < sample.v.length; i += 3) sample.v[i] *= 0.4;
     return stl({ file: 'Luma-calibration.stl' }, sample);
   }
-  return { dims, postEdge, charmKinds, parts, build, bounds, printSize, stl, pad, samples, calibration };
+  return { dims, postEdge, charmKinds, parts, build, bounds, printSize, stl, pad, samples, calibration,
+    wallThickness, panelGrid, panelSTL };
 }
 const Model = createModel(translate);

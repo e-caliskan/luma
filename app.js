@@ -29,47 +29,39 @@ const pattern = () => ({
   font: 'Georgia',
   wrap: false,
 });
-const defaults = () => ({
-  name: translate('Ay Işığı'),
-  diameter: 300,
-  height: 160,
-  count: 6,
-  gap: 42,
-  depth: 14,
-  width: 15,
-  postEdge: 'chamfer',
-  chamferHeight: 1.6,
-  edgeDiameter: 3.2,
-  radiusRamp: false,
-  fit: 0.25,
-  joints: true,
-  thin: 0.8,
-  thick: 3,
-  filament: null,
-  frame: 5,
-  ring: 8,
-  arm: 11,
-  bore: 40,
-  ringColor: '#f4e0c2',
-  colors: [...palette],
-  pattern: pattern(),
-  panels: {},
-  ornaments: true,
-  charm: 'mix',
-  charms: [],
-  drops: 2,
-  length: 36,
-  stagger: true,
-  size: 34,
-  hole: 2,
-  bedX: 220,
-  bedY: 220,
-  bedZ: 250,
-  margin: 3,
-  quality: 0.5,
-  preview: 'balanced',
-  split: true,
-});
+// New projects and both reset actions share the same defaults for each tab.
+const tabDefaults = {
+  body: () => ({ diameter: 300, height: 160, count: 6 }),
+  art: () => ({ pattern: pattern(), panels: {}, preview: 'balanced', filament: null }),
+  colors: (count) => ({
+    ringColor: '#f4e0c2',
+    colors: Array.from({ length: count }, (_, i) => palette[i % palette.length]),
+  }),
+  charms: () => ({
+    ornaments: true, charm: 'mix', charms: [], drops: 2,
+    length: 36, stagger: true, size: 34, hole: 2,
+  }),
+  fixture: () => ({
+    gap: 42, depth: 14, width: 15, postEdge: 'chamfer', chamferHeight: 1.6,
+    edgeDiameter: 3.2, radiusRamp: false, fit: 0.25, joints: true,
+    ring: 8, arm: 11, bore: 40,
+  }),
+  print: () => ({
+    nozzle: 0.4, thin: 0.4, thick: 3, frame: 5, quality: 0.5,
+    bedX: 220, bedY: 220, bedZ: 250, margin: 3, split: true,
+  }),
+};
+function defaults() {
+  const body = tabDefaults.body();
+  return {
+    name: translate('Ay Işığı'), ...body, ...tabDefaults.art(), ...tabDefaults.colors(body.count),
+    ...tabDefaults.charms(), ...tabDefaults.fixture(), ...tabDefaults.print(),
+  };
+}
+function fillPanelSlots(s) {
+  if (s.charm === 'custom' && s.charms.length < s.count * s.drops) s.charms = Model.charmKinds(s);
+  while (s.colors.length < s.count) s.colors.push(palette[s.colors.length % palette.length]);
+}
 let state = defaults(),
   past = [],
   future = [],
@@ -86,7 +78,8 @@ const limits = {
   chamferHeight: [0.1, 6, 0.1],
   edgeDiameter: [0.2, 12, 0.1],
   fit: [0.1, 0.6, 0.05],
-  thin: [0.4, 1.6, 0.1],
+  thin: [0.2, 1.6, 0.1],
+  quality: [0.01, 1, 0.01],
   thick: [1.8, 4, 0.1],
   frame: [2, 10, 0.5],
   ring: [4, 16, 1],
@@ -104,13 +97,13 @@ const limits = {
   gamma: [0.4, 2.5, 0.05],
   smoothing: [0, 100, 5],
   zoom: [1, 4, 0.05],
-  x: [-100, 100, 1],
-  y: [-100, 100, 1],
+  x: [-100, 100, 0.1],
+  y: [-100, 100, 0.1],
 };
 const counts = [4, 5, 6, 8, 10, 12];
 const postEdges = { chamfer: 'Pah (30°)', radius: 'Radyüs' };
 const previewLevels = { fast: 'Hızlı', balanced: 'Dengeli', high: 'Yüksek' };
-const printLevels = { 1: 'Taslak · 1 mm', 0.5: 'Normal · 0,5 mm', 0.25: 'İnce · 0,25 mm' };
+const nozzles = { 0.2: '0,2 mm', 0.4: '0,4 mm', 0.6: '0,6 mm', 0.8: '0,8 mm' };
 let lastPanel = 0;
 const charmModels = { star: 'Yıldız', cloud: 'Bulut', balloon: 'Balon', heart: 'Kalp' };
 const types = { mix: 'Karışık', custom: 'Tek tek seç', ...charmModels };
@@ -177,27 +170,36 @@ function historyStep(back) {
   controls();
   refresh();
 }
-function clamp(key, val) {
+function sliderLimits(key, s) {
   const [lo, hi, step] = limits[key];
+  return [key === 'thin' ? Math.max(lo, s.nozzle) : lo, hi, step];
+}
+function clamp(key, val, s = state) {
+  const [lo, hi, step] = sliderLimits(key, s);
   return Number(Math.min(hi, Math.max(lo, Math.round(Number(val) / step) * step)).toFixed(2));
 }
-function slider(key, label, unit = 'mm', s = state) {
-  const [min, max, step] = limits[key],
+function slider(key, label, unit = 'mm', s = state, id = 'n-' + key) {
+  const [min, max, step] = sliderLimits(key, s),
     val = s[key];
-  return `<div class="field" data-field="${key}"><div class="field-head"><label for="n-${key}">${label}</label>
-    <div class="value"><input id="n-${key}" aria-label="${label}" data-number="${key}" type="number" step="${step}" min="${min}" max="${max}" value="${val}"><span>${unit}</span></div></div>
+  return `<div class="field" data-field="${key}"><div class="field-head"><label for="${id}">${label}</label>
+    <div class="value"><input id="${id}" aria-label="${label}" data-number="${key}" type="number" step="${step}" min="${min}" max="${max}" value="${val}"><span>${unit}</span></div></div>
     <input type="range" aria-label="${label}" data-range="${key}" min="${min}" max="${max}" step="${step}" value="${val}" style="--pct:${((val - min) * 100) / (max - min)}%"></div>`;
 }
 function bindSliders(scope, s, update, onStart = () => {}, onEnd = () => {}) {
+  const sync = {};
   scope.querySelectorAll('[data-field]').forEach((field) => {
     const key = field.dataset.field,
       input = field.querySelector('[data-number]'),
       range = field.querySelector('[data-range]');
     let sliding = false;
-    function set(v) {
-      s[key] = v;
+    sync[key] = () => {
+      const v = s[key];
       input.value = range.value = v;
       range.style.setProperty('--pct', ((v - range.min) * 100) / (range.max - range.min) + '%');
+    };
+    function set(v) {
+      s[key] = v;
+      sync[key]();
       update(key);
     }
     range.oninput = () => {
@@ -207,7 +209,7 @@ function bindSliders(scope, s, update, onStart = () => {}, onEnd = () => {}) {
     };
     range.onchange = () => {
       sliding = false;
-      onEnd();
+      onEnd(key);
     };
     input.onchange = () => {
       if (!input.value || !Number.isFinite(+input.value)) {
@@ -215,13 +217,14 @@ function bindSliders(scope, s, update, onStart = () => {}, onEnd = () => {}) {
         return;
       }
       onStart();
-      set(clamp(key, +input.value));
-      onEnd();
+      set(clamp(key, +input.value, s));
+      onEnd(key);
     };
     input.onkeydown = (e) => {
       if (e.key === 'Enter') input.blur();
     };
   });
+  return sync;
 }
 function segment(key, label, values) {
   return `<div class="field"><div class="field-head">${label}</div><div class="seg">${values.map((v) => `<button data-key="${key}" data-set="${v}" aria-pressed="${state[key] === v}">${v}</button>`).join('')}</div></div>`;
@@ -263,10 +266,34 @@ function charmControls(s) {
 function swatch(c, i, label) {
   return `<label class="swatch" style="background:${c}" title="${label}"><input type="color" value="${c}" data-swatch="${i}" aria-label="${label}"></label>`;
 }
-function section(name, ico, title, content, badge = '') {
-  return `<details id="sec-${name}" ${expanded.has(name) ? 'open' : ''}><summary>${icon(ico)}${title}<span class="space"></span>${badge}${icon('chevron-down')}</summary><div class="inside">${content}</div></details>`;
+const settingsTabs = [...document.querySelectorAll('#settingsTabs [role="tab"]')];
+let activeTab = settingsTabs[0];
+function selectSettingsTab(tab) {
+  if (tab !== activeTab) $('controls').scrollTop = 0;
+  activeTab = tab;
+  $('settingsTitle').textContent = tab.title;
+  for (const item of settingsTabs) {
+    const selected = item === tab;
+    item.setAttribute('aria-label', item.title);
+    item.setAttribute('aria-selected', selected);
+    item.tabIndex = selected ? 0 : -1;
+    $(item.getAttribute('aria-controls')).hidden = !selected;
+  }
 }
-const expanded = new Set(['body', 'art']);
+for (const [index, tab] of settingsTabs.entries()) {
+  tab.onclick = () => selectSettingsTab(tab);
+  tab.onkeydown = (event) => {
+    const n = settingsTabs.length;
+    const next = { ArrowUp: (index + n - 1) % n, ArrowDown: (index + 1) % n, Home: 0, End: n - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    selectSettingsTab(settingsTabs[next]);
+    settingsTabs[next].focus();
+  };
+}
+function section(name, content) {
+  return `<section id="sec-${name}" role="tabpanel" aria-labelledby="tab-${name}"><div class="inside">${content}</div></section>`;
+}
 function tiles(current, extra = false) {
   return `<div class="tiles">${(extra
     ? ['sky', 'forest', 'space', 'plain']
@@ -314,34 +341,20 @@ function showAssembly() {
 function controls() {
   const s = state,
     el = $('controls');
-  // Read the current state before replacing the controls, even if toggle hasn't fired yet.
-  for (const d of el.querySelectorAll('details')) {
-    const key = d.id.slice(4);
-    if (d.open) expanded.add(key);
-    else expanded.delete(key);
-  }
-  const custom = Object.keys(s.panels).length;
+  const custom = Object.keys(s.panels).some((i) => +i < s.count);
   const colors = s.colors
     .slice(0, s.count)
     .map((c, i) => swatch(c, i, translate('{0}. çıta', i + 1)))
     .join('');
-  const dots = `<span class="dots">${s.colors
-    .slice(0, 5)
-    .map((c) => `<b style="background:${c}"></b>`)
-    .join('')}</span>`;
   el.innerHTML =
     section(
       'body',
-      'box',
-      translate('Gövde ölçüleri'),
       slider('diameter', translate('Avize çapı')) +
         slider('height', translate('Panel yüksekliği')) +
         segment('count', translate('Panel sayısı'), counts),
     ) +
     section(
       'art',
-      'images',
-      translate('Panel desenleri'),
       tiles(custom ? '' : s.pattern.theme) +
         panelStrip(s) +
         `<button class="outline wide" id="edit">${icon('sliders-horizontal')}${translate('Panelleri düzenle')}</button>` +
@@ -351,15 +364,12 @@ function controls() {
     ) +
     section(
       'colors',
-      'palette',
-      translate('Renkler'),
-      `<div class="field"><div class="field-head">${translate('Dikey çıtalar')}</div><div class="swatches">${colors}</div></div><label class="setting">${translate('Halkalar')} ${swatch(s.ringColor, 'ring', translate('Halkalar'))}</label><button class="outline wide" id="pastel">${translate('Varsayılan renkler')}</button><p class="hint">${translate('Renkler önizleme ve proje dosyasında saklanır. STL yalnızca geometri içerir.')}</p>`,
-      dots,
+      `<div class="field"><div class="field-head">${translate('Dikey çıtalar')}</div><div class="swatches">${colors}</div></div>
+       <label class="setting">${translate('Halkalar')} ${swatch(s.ringColor, 'ring', translate('Halkalar'))}</label>
+       <p class="hint">${translate('Renkler önizleme ve proje dosyasında saklanır. STL yalnızca geometri içerir.')}</p>`,
     ) +
     section(
       'charms',
-      'star',
-      translate('Sarkıt süsler'),
       check('ornaments', translate('Süsleri göster')) +
         (s.ornaments
           ? selectBox('charm', translate('Süs modeli'), types) +
@@ -374,8 +384,6 @@ function controls() {
     ) +
     section(
       'fixture',
-      'component',
-      translate('Bağlantı parçaları'),
       check('joints', translate('Gizli montaj geçmeleri')) +
         `<div class="field"><p class="hint">${translate('Her çıta için aynı numaralı iç ve dış parçayı bas. İki parçanın da düz yüzeyi tablaya gelir.')}</p>
          <p class="hint" id="jointInfo"></p>
@@ -401,12 +409,12 @@ function controls() {
     ) +
     section(
       'print',
-      'printer',
-      translate('Baskı ayarları'),
-      slider('thin', translate('En ince panel bölgesi')) +
+      selectBox('nozzle', translate('Nozzle çapı'), nozzles) +
+        slider('thin', translate('En ince panel bölgesi')) +
         slider('thick', translate('En kalın panel bölgesi')) +
         slider('frame', translate('Çerçeve genişliği')) +
-        selectBox('quality', translate('STL çözünürlüğü'), printLevels) +
+        slider('quality', translate('STL çözünürlüğü')) +
+        '<p class="hint" id="qualityInfo"></p>' +
         `<h3>${translate('Baskı hacmi')}</h3>` +
         slider('bedX', translate('Tabla genişliği (X)')) +
         slider('bedY', translate('Tabla derinliği (Y)')) +
@@ -415,6 +423,7 @@ function controls() {
         check('split', translate('Uzun çıtaları otomatik böl')) +
         `<p class="hint" id="splitInfo"></p><button id="k1c" class="outline wide">${translate('K1C ölçülerine dön')}</button>`,
     );
+  selectSettingsTab(activeTab);
   lucide.createIcons();
   thumbs(el);
   paintStrip(el, s);
@@ -424,6 +433,7 @@ function controls() {
   );
   function info() {
     const d = Model.dims(state), n = d.sections;
+    $('qualityInfo').textContent = Downloads.qualityInfo(s);
     const inner = Model.postEdge(state, d, -1), outer = Model.postEdge(state, d, 1);
     const mm = value => value.toLocaleString(I18n.lang, { maximumFractionDigits: 2 });
     const edgeNotes = [];
@@ -468,8 +478,9 @@ function controls() {
       timer = setTimeout(refresh, 95);
     },
     mark,
-    () => {
+    (key) => {
       clearTimeout(timer);
+      if (['thin', 'thick', 'frame'].includes(key)) paintStrip(el, s);
       refresh();
     },
   );
@@ -478,13 +489,13 @@ function controls() {
       (b.onclick = () =>
         apply(
           () => {
-            s[b.dataset.key] = +b.dataset.set;
-            if (s.charm === 'custom' && s.charms.length < s.count * s.drops)
-              s.charms = Model.charmKinds(s);
-            while (s.colors.length < s.count) s.colors.push(palette[s.colors.length % 6]);
-            Object.keys(s.panels).forEach((k) => {
-              if (+k >= s.count) delete s.panels[k];
-            });
+            const { key, set } = b.dataset;
+            // A manual reduction removes those panels. Resetting only the body keeps their designs.
+            if (key === 'count') {
+              for (let i = +set; i < s.count; i++) delete s.panels[i];
+            }
+            s[key] = +set;
+            fillPanelSlots(s);
           },
           true,
           b.dataset.key === 'count' ? 0 : undefined,
@@ -533,7 +544,11 @@ function controls() {
       apply(() => {
         if (key === 'charm' && input.value === 'custom' && !s.charms.length)
           s.charms = Model.charmKinds(s);
-        s[key] = key === 'quality' ? +input.value : input.value;
+        if (key === 'nozzle') {
+          const followMinimum = s.thin === s.nozzle;
+          s.nozzle = +input.value;
+          s.thin = followMinimum ? s.nozzle : Math.max(s.thin, s.nozzle);
+        } else s[key] = input.value;
         if (key === 'charm' && s.charm === 'custom' && s.charms.length < s.count * s.drops)
           s.charms = Model.charmKinds(s);
       });
@@ -558,11 +573,6 @@ function controls() {
     download(fflate.zipSync(Model.samples(s)), 'application/zip', translate('Gecme-testi.zip'));
     toast(s.joints ? translate('Geçme testi hazır. Halka örneğini iki kez bas.') : translate('Panel ve çıta örnekleri hazır'));
   };
-  $('pastel').onclick = () =>
-    apply(() => {
-      s.colors = Array.from({ length: s.count }, (_, i) => palette[i % 6]);
-      s.ringColor = defaults().ringColor;
-    });
   $('k1c').onclick = () => apply(() => Object.assign(s, { bedX: 220, bedY: 220, bedZ: 250, margin: 3 }));
 }
 async function decode(src) {
@@ -637,6 +647,7 @@ function editor(upload, initial = 0, theme) {
       <div class="panel-overview">
         <div class="panel-title"><h3 id="panelName"></h3><span class="hint">${d.arc.toLocaleString(I18n.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} × ${draft.height} mm</span></div>
         <div class="artview" id="sample"></div>
+        <p class="hint" id="cropHint" hidden>${translate('Sol tuşla sürükle, fare tekerleğiyle yakınlaştır veya uzaklaştır.')}</p>
         <input id="image" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
         <button id="replace" class="outline wide"></button>
         <p id="panelMessage" class="hint" role="status"></p>
@@ -648,6 +659,7 @@ function editor(upload, initial = 0, theme) {
     'large panel-editor',
   );
   const input = $('image'),
+    sample = $('sample'),
     controlsEl = $('panelControls'),
     menu = modal.querySelector('.panel-menu');
   const active = () => modal.open && input.isConnected;
@@ -667,7 +679,7 @@ function editor(upload, initial = 0, theme) {
       Math.round(draft.height * scale),
     );
     c.style.aspectRatio = d.arc + '/' + draft.height;
-    $('sample').replaceChildren(c);
+    sample.replaceChildren(c);
   }
   function cancelDraw() {
     cancelAnimationFrame(frame);
@@ -690,7 +702,67 @@ function editor(upload, initial = 0, theme) {
       }
     }, 130);
   }
+  let sync, drag, wheelDelta = 0;
+  function panelPoint(e) {
+    // The canvas uses object-fit: contain. Exclude the empty margins from the scale.
+    const rect = sample.firstElementChild.getBoundingClientRect();
+    const scale = Math.min(rect.width / d.arc, rect.height / draft.height);
+    return {
+      x: (e.clientX - rect.left - rect.width / 2) / scale + d.arc * (0.5 + (p.wrap ? index : 0)),
+      y: (e.clientY - rect.top - rect.height / 2) / scale + draft.height / 2,
+    };
+  }
+  function photoPoint(point) {
+    const crop = Art.photoLayout(draft, p, d.arc);
+    return { x: (point.x + crop.x) / p.zoom, y: (point.y + crop.y) / p.zoom };
+  }
+  function placePhoto(anchor, point, zoom) {
+    const { extraX, extraY } = Art.photoLayout(draft, p, d.arc, zoom);
+    const x = extraX > 1e-8 ? clamp('x', 200 * (anchor.x * zoom - point.x) / extraX - 100) : 0;
+    const y = extraY > 1e-8 ? clamp('y', 200 * (anchor.y * zoom - point.y) / extraY - 100) : 0;
+    if (x === p.x && y === p.y && zoom === p.zoom) return;
+    Object.assign(p, { x, y, zoom });
+    sync.x();
+    sync.y();
+    sync.zoom();
+    changed();
+  }
+  // Capture on the container because draw() replaces the canvas during a drag.
+  sample.onpointerdown = (e) => {
+    if (busy || p.theme !== 'photo' || e.button !== 0 || !e.isPrimary || e.pointerType === 'touch') return;
+    sample.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, anchor: photoPoint(panelPoint(e)) };
+    sample.classList.add('dragging');
+  };
+  sample.onpointermove = (e) => {
+    if (drag?.id === e.pointerId) placePhoto(drag.anchor, panelPoint(e), p.zoom);
+  };
+  function endDrag() {
+    if (!drag) return;
+    if (sample.hasPointerCapture(drag.id)) sample.releasePointerCapture(drag.id);
+    drag = null;
+    sample.classList.remove('dragging');
+  }
+  sample.onpointerup = sample.onpointercancel = sample.onlostpointercapture = (e) => {
+    if (drag?.id === e.pointerId) endDrag();
+  };
+  sample.addEventListener('wheel', (e) => {
+    if (busy || p.theme !== 'photo' || !e.deltaY || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const [min, max, step] = limits.zoom;
+    wheelDelta -= e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 300 : 1);
+    const steps = Math.trunc(wheelDelta / 50);
+    wheelDelta %= 50;
+    const zoom = clamp('zoom', p.zoom + steps * step);
+    if ((zoom === min && wheelDelta < 0) || (zoom === max && wheelDelta > 0)) wheelDelta = 0;
+    if (zoom === p.zoom) return;
+    const point = panelPoint(e);
+    placePhoto(photoPoint(point), point, zoom);
+    if (drag) drag.anchor = photoPoint(point);
+  }, { passive: false });
   function choose(i, message = '', preset) {
+    endDrag();
+    wheelDelta = 0;
     cancelDraw();
     if (p && i !== index) paintStrip(menu, draft, index);
     index = i;
@@ -699,6 +771,8 @@ function editor(upload, initial = 0, theme) {
     for (const btn of menu.querySelectorAll('[data-panel]'))
       btn.setAttribute('aria-pressed', Number(btn.dataset.panel) === index);
     const hasPhoto = p.theme === 'photo';
+    sample.classList.toggle('photo', hasPhoto);
+    $('cropHint').hidden = !hasPhoto;
     $('panelName').textContent = 'Panel ' + (index + 1);
     $('replace').innerHTML = icon('image-up') + (hasPhoto ? translate('Fotoğrafı değiştir') : translate('Fotoğraf seç'));
     $('wrap').hidden = !hasPhoto;
@@ -727,7 +801,7 @@ function editor(upload, initial = 0, theme) {
       delete draft.panels[index];
       choose(index);
     };
-    bindSliders(controlsEl, p, changed);
+    sync = bindSliders(controlsEl, p, changed);
     controlsEl.querySelector('[data-check]').onchange = (e) => {
       p.invert = e.target.checked;
       changed();
@@ -757,6 +831,7 @@ function editor(upload, initial = 0, theme) {
   menu.querySelectorAll('[data-panel]').forEach((b) => (b.onclick = () => choose(Number(b.dataset.panel))));
   $('replace').onclick = () => input.click();
   function loading(on) {
+    endDrag();
     busy = on;
     menu.inert = controlsEl.inert = modal.querySelector('.copy-actions').inert = on;
     $('okay').disabled = $('replace').disabled = on;
@@ -809,6 +884,7 @@ function editor(upload, initial = 0, theme) {
     'close',
     () => {
       version++;
+      endDrag();
       cancelDraw();
       prunePhotos();
     },
@@ -841,18 +917,37 @@ for (const input of $('photoCorrection').querySelectorAll('[data-tone]')) {
 }
 $('undo').onclick = () => historyStep(true);
 $('redo').onclick = () => historyStep(false);
-$('reset').onclick = () => {
-  show(
-    translate('Ayarları sıfırla'),
-    `<p>${translate('Tüm ölçüler, desenler ve renkler başlangıç değerlerine dönecek. Bu işlemi geri alabilirsin.')}</p>`,
-    buttons(translate('Sıfırla')),
-  );
+$('resetTab').onclick = () => confirmReset(activeTab);
+$('reset').onclick = () => confirmReset();
+function confirmReset(tab) {
+  const key = tab?.id.slice(4);
+  const title = translate(tab ? 'Bu sekmeyi sıfırla' : 'Tüm ayarları sıfırla');
+  let message = tab
+    ? translate('Yalnızca “{0}” sekmesindeki ayarlar başlangıç değerlerine dönecek.', tab.title)
+    : translate('Tüm sekmelerdeki ayarlar başlangıç değerlerine dönecek. Proje adı korunacak.');
+  if (!tab || key === 'art') {
+    if ([state.pattern, ...Object.values(state.panels)].some((p) => p.theme === 'photo'))
+      message += ' ' + translate('Yüklenen fotoğraflar projeden kaldırılacak.');
+    if (state.filament) message += ' ' + translate('Filament profili kaldırılacak.');
+  }
+  if (key === 'body' && state.count > tabDefaults.body().count)
+    message += ' ' + translate('Panel sayısı {0} olacak. Ek panellerin desenleri projede saklanacak.', tabDefaults.body().count);
+  message += ' ' + translate('Bu işlemi geri alabilirsin.');
+  show(title, `<p>${esc(message)}</p>`, buttons(translate('Sıfırla')));
   $('okay').onclick = () => {
     modal.close();
-    apply(() => (state = defaults()));
-    Studio.resetView();
+    apply(() => {
+      if (tab) {
+        Object.assign(state, tabDefaults[key](state.count));
+        if (key === 'body') fillPanelSlots(state);
+      } else {
+        state = { ...defaults(), name: state.name };
+      }
+      if (!tab || key === 'art') lastPanel = 0;
+    });
+    if (!tab) Studio.resetView();
   };
-};
+}
 $('rename').onclick = () => {
   show(
     translate('Proje adını değiştir'),
@@ -893,6 +988,10 @@ function validate(data) {
   }
   require(data?.luma === 1 && p && typeof p.name === 'string' && p.name.trim() && p.name.length <= 60);
   const s = defaults();
+  if (p.nozzle !== undefined) {
+    require(Number.isFinite(p.nozzle) && Object.hasOwn(nozzles, p.nozzle));
+    s.nozzle = p.nozzle;
+  }
   if (p.filament != null) {
     require(Tones.valid(p.filament));
     const { name, reference, readings } = p.filament;
@@ -907,17 +1006,17 @@ function validate(data) {
     if (Object.hasOwn(limits, key)) {
       if ((key === 'chamferHeight' || key === 'edgeDiameter') && !Object.hasOwn(p, key)) continue;
       require(Number.isFinite(p[key]));
-      s[key] = clamp(key, p[key]);
+      s[key] = clamp(key, p[key], s);
     }
     if (typeof s[key] === 'boolean') s[key] = p[key] === true;
   }
   require(
     counts.includes(p.count) &&
       [1, 2].includes(p.drops) &&
-      [1, 0.5, 0.25].includes(p.quality) &&
+      p.quality === s.quality &&
       typeof p.charm === 'string' && Object.hasOwn(types, p.charm),
   );
-  for (const k of ['count', 'drops', 'quality', 'charm', 'name']) s[k] = p[k];
+  for (const k of ['count', 'drops', 'charm', 'name']) s[k] = p[k];
   if (p.charms !== undefined) {
     require(
       Array.isArray(p.charms) &&
@@ -959,7 +1058,8 @@ function validate(data) {
     return v;
   }
   s.pattern = read(p.pattern);
-  for (let i = 0; i < s.count; i++) if (p.panels?.[i]) s.panels[i] = read(p.panels[i]);
+  // A body reset can hide extra panels without resetting their designs.
+  for (let i = 0; i < Math.max(...counts); i++) if (p.panels?.[i]) s.panels[i] = read(p.panels[i]);
   return s;
 }
 async function loadProject(data) {
